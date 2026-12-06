@@ -1,0 +1,4341 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Voting Pratama – Prasa Diga Sakti | Pramuka SMP Negeri 1 Wates</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- React 18 & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+  <!-- Babel Standalone for JSX compilation in browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- Lucide Icons UMD -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
+  <!-- Firebase Compat SDK (Auth & Firestore) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <style>
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; }
+      button, aside, header { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-[#060D1F] text-slate-100 font-sans antialiased selection:bg-blue-600 selection:text-white">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // ========================================================================
+    // 0. LUCIDE ICON HELPER FOR UMD BROWSER RUNTIME
+    // ========================================================================
+    function createLucideComponent(iconName) {
+      return function LucideIconWrapper({ size = 18, className = "", ...rest }) {
+        const hostRef = useRef(null);
+
+        useEffect(() => {
+          const container = hostRef.current;
+          if (!container || !window.lucide) return;
+
+          const kebabName = String(iconName)
+            .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+            .toLowerCase();
+
+          const iconDef =
+            (window.lucide.icons &&
+              (window.lucide.icons[iconName] || window.lucide.icons[kebabName])) ||
+            (window.lucide.icons && window.lucide.icons["circle"]);
+
+          if (iconDef && typeof window.lucide.createElement === "function") {
+            const svgEl = window.lucide.createElement(iconDef);
+            svgEl.setAttribute("width", String(size));
+            svgEl.setAttribute("height", String(size));
+            if (className) {
+              const existingCls = svgEl.getAttribute("class") || "";
+              svgEl.setAttribute("class", `${existingCls} ${className}`.trim());
+            }
+            container.innerHTML = "";
+            container.appendChild(svgEl);
+          }
+        }, [size, className]);
+
+        return (
+          <span
+            ref={hostRef}
+            className="inline-flex items-center justify-center shrink-0"
+            {...rest}
+          />
+        );
+      };
+    }
+
+    const Shield = createLucideComponent("Shield");
+    const Lock = createLucideComponent("Lock");
+    const Eye = createLucideComponent("Eye");
+    const EyeOff = createLucideComponent("EyeOff");
+    const LogOut = createLucideComponent("LogOut");
+    const CheckCircle2 = createLucideComponent("CheckCircle2");
+    const AlertTriangle = createLucideComponent("AlertTriangle");
+    const Users = createLucideComponent("Users");
+    const UserCheck = createLucideComponent("UserCheck");
+    const Award = createLucideComponent("Award");
+    const BarChart3 = createLucideComponent("BarChart3");
+    const PieChartIcon = createLucideComponent("PieChart");
+    const Settings = createLucideComponent("Settings");
+    const FileText = createLucideComponent("FileText");
+    const History = createLucideComponent("History");
+    const ChevronLeft = createLucideComponent("ChevronLeft");
+    const ChevronRight = createLucideComponent("ChevronRight");
+    const Sparkles = createLucideComponent("Sparkles");
+    const RefreshCw = createLucideComponent("RefreshCw");
+    const Plus = createLucideComponent("Plus");
+    const Trash2 = createLucideComponent("Trash2");
+    const Edit3 = createLucideComponent("Edit3");
+    const Upload = createLucideComponent("Upload");
+    const Download = createLucideComponent("Download");
+    const Printer = createLucideComponent("Printer");
+    const KeyRound = createLucideComponent("KeyRound");
+    const Search = createLucideComponent("Search");
+    const Clock = createLucideComponent("Clock");
+    const Calendar = createLucideComponent("Calendar");
+    const Check = createLucideComponent("Check");
+    const X = createLucideComponent("X");
+    const Info = createLucideComponent("Info");
+    const HelpCircle = createLucideComponent("HelpCircle");
+    const Trophy = createLucideComponent("Trophy");
+    const Sliders = createLucideComponent("Sliders");
+    const Database = createLucideComponent("Database");
+    const Play = createLucideComponent("Play");
+    const Square = createLucideComponent("Square");
+    const Star = createLucideComponent("Star");
+    const Flag = createLucideComponent("Flag");
+
+    // ========================================================================
+    // 1. DATABASE & STORAGE LAYER (FIREBASE + SHARED REALTIME SYNC)
+    // ========================================================================
+    const firebaseConfig =
+      typeof __firebase_config !== "undefined"
+        ? JSON.parse(__firebase_config)
+        : null;
+
+    let useCloudFirebase = false;
+    let auth = null;
+    let db = null;
+    const appId = typeof __app_id !== "undefined" ? __app_id : "evoting-pratama-pds";
+    const geminiApiKey = "";
+
+    if (firebaseConfig && firebaseConfig.apiKey && firebaseConfig.apiKey !== "demo-api-key") {
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(firebaseConfig);
+        }
+        auth = firebase.auth();
+        db = firebase.firestore();
+        useCloudFirebase = true;
+      } catch (e) {
+        useCloudFirebase = false;
+      }
+    }
+
+    const LOCAL_DB_PREFIX = "pds_evoting_v1_";
+    const localListeners = {};
+    const syncChannel =
+      typeof window !== "undefined" && "BroadcastChannel" in window
+        ? new BroadcastChannel(`pds_evoting_sync_${appId}`)
+        : null;
+
+    function readLocalCol(colName) {
+      try {
+        const raw = localStorage.getItem(LOCAL_DB_PREFIX + colName);
+        return raw ? JSON.parse(raw) : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function notifyLocalListeners(colName) {
+      const values = Object.values(readLocalCol(colName));
+      if (localListeners[colName]) {
+        localListeners[colName].forEach((cb) => cb(values));
+      }
+    }
+
+    function writeLocalCol(colName, mapData, broadcast = true) {
+      try {
+        localStorage.setItem(LOCAL_DB_PREFIX + colName, JSON.stringify(mapData));
+      } catch {}
+      notifyLocalListeners(colName);
+      if (broadcast && syncChannel) {
+        try {
+          syncChannel.postMessage({ type: "COL_UPDATED", colName, timestamp: Date.now() });
+        } catch {}
+      }
+    }
+
+    function subscribeLocalCol(colName, callback) {
+      if (!localListeners[colName]) localListeners[colName] = new Set();
+      localListeners[colName].add(callback);
+      callback(Object.values(readLocalCol(colName)));
+      return () => localListeners[colName].delete(callback);
+    }
+
+    if (syncChannel) {
+      syncChannel.onmessage = (event) => {
+        const msg = event?.data;
+        if (msg?.type === "COL_UPDATED" && msg.colName) {
+          notifyLocalListeners(msg.colName);
+        } else if (msg?.type === "REQUEST_FULL_STATE") {
+          const cols = [
+            "election_settings",
+            "users",
+            "candidates",
+            "votes",
+            "ballot_tokens",
+            "reason_validation",
+            "election_audit_logs",
+          ];
+          const snapshot = {};
+          cols.forEach((c) => {
+            snapshot[c] = readLocalCol(c);
+          });
+          try {
+            syncChannel.postMessage({ type: "FULL_STATE_RESPONSE", snapshot });
+          } catch {}
+        } else if (msg?.type === "FULL_STATE_RESPONSE" && msg.snapshot) {
+          Object.entries(msg.snapshot).forEach(([colName, colMap]) => {
+            if (colMap && typeof colMap === "object" && Object.keys(colMap).length > 0) {
+              const currentMap = readLocalCol(colName);
+              const merged = { ...currentMap, ...colMap };
+              writeLocalCol(colName, merged, false);
+            }
+          });
+        }
+      };
+
+      try {
+        syncChannel.postMessage({ type: "REQUEST_FULL_STATE", timestamp: Date.now() });
+      } catch {}
+    }
+
+    window.addEventListener("storage", (e) => {
+      if (e.key && e.key.startsWith(LOCAL_DB_PREFIX)) {
+        const colName = e.key.slice(LOCAL_DB_PREFIX.length);
+        notifyLocalListeners(colName);
+      }
+    });
+
+    const getCloudColRef = (colName) =>
+      db.collection("artifacts").doc(appId).collection("public").doc("data").collection(colName);
+    const getCloudDocRef = (colName, docId) => getCloudColRef(colName).doc(docId);
+
+    async function dbGetDoc(colName, docId) {
+      if (useCloudFirebase) {
+        const snap = await getCloudDocRef(colName, docId).get();
+        return snap.exists ? snap.data() : null;
+      }
+      const map = readLocalCol(colName);
+      return map[docId] || null;
+    }
+
+    async function dbGetAll(colName) {
+      if (useCloudFirebase) {
+        const snap = await getCloudColRef(colName).get();
+        return snap.docs.map((d) => d.data());
+      }
+      return Object.values(readLocalCol(colName));
+    }
+
+    async function dbSetDoc(colName, docId, data) {
+      if (useCloudFirebase) {
+        await getCloudDocRef(colName, docId).set(data);
+        return;
+      }
+      const map = readLocalCol(colName);
+      map[docId] = data;
+      writeLocalCol(colName, map, true);
+    }
+
+    async function dbUpdateDoc(colName, docId, partialData) {
+      if (useCloudFirebase) {
+        await getCloudDocRef(colName, docId).update(partialData);
+        return;
+      }
+      const map = readLocalCol(colName);
+      if (map[docId]) {
+        map[docId] = { ...map[docId], ...partialData };
+        writeLocalCol(colName, map, true);
+      }
+    }
+
+    async function dbDeleteDoc(colName, docId) {
+      if (useCloudFirebase) {
+        await getCloudDocRef(colName, docId).delete();
+        return;
+      }
+      const map = readLocalCol(colName);
+      delete map[docId];
+      writeLocalCol(colName, map, true);
+    }
+
+    // ========================================================================
+    // 2. CRYPTOGRAPHIC & SECURITY UTILITIES (SHA-256 + RANDOM SALT)
+    // ========================================================================
+    function generateRandomHex(bytes = 16) {
+      const arr = new Uint8Array(bytes);
+      window.crypto.getRandomValues(arr);
+      return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function hashPasswordWithSalt(password, salt) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(`${salt}:${password}:PRASA_DIGA_SAKTI_2026`);
+      const hashBuffer = await window.crypto.subtle.digest("SHA-256", data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function sanitizeText(str) {
+      if (typeof str !== "string") return "";
+      return str.replace(/[<>]/g, "").trim();
+    }
+
+    // ========================================================================
+    // 3. INITIAL SEED DATA (EXACT CANDIDATES, USERS, SETTINGS - UNCHANGED)
+    // ========================================================================
+    const INITIAL_CANDIDATES = [
+      {
+        id: "cand_01",
+        ballotNumber: 1,
+        fullName: "Raka Aditya Pratama",
+        kelas: "VIII-A",
+        regu: "Rajawali",
+        avatarBg: "from-blue-600 to-indigo-900",
+        photoUrl: "",
+        orgExperience:
+          "Ketua Kelas VII-A (2024/2025), Seksi Kedisiplinan OSIS SMPN 1 Wates, Koordinator Tim Upacara Bendera.",
+        scoutExperience:
+          "Pratama Regu Rajawali, Peserta Jambore Cabang Kulon Progo 2025, Pemegang TKK Pertolongan Pertama & Pioneering Madya.",
+        vision:
+          "Mewujudkan Prasa Diga Sakti sebagai gugus depan yang berkarakter tangguh, disiplin, berprestasi, dan adaptif terhadap perkembangan teknologi.",
+        mission:
+          "1. Meningkatkan kedisiplinan dan kekompakan latihan rutin mingguan.\n2. Mengembangkan program kepramukaan berbasis keterampilan digital & tanggap bencana.\n3. Mempererat solidaritas antar regu putra dan putri dalam setiap kegiatan.",
+        flagshipPrograms:
+          "• Scout Digital Logbook (Presensi & pencapaian SKU terintegrasi)\n• Latihan Gabungan Lintas Regu & Simulasi Survival Alam\n• Klinik Lomba Tingkat (LT) Intensif untuk delegasi SMPN 1 Wates",
+        motivation:
+          "Saya ingin mengabdi dan membawa Prasa Diga Sakti menjadi wadah pembentukan pemimpin muda yang berintegritas, kreatif, dan membanggakan SMP Negeri 1 Wates.",
+      },
+      {
+        id: "cand_02",
+        ballotNumber: 2,
+        fullName: "Nadia Kusuma Wardani",
+        kelas: "VIII-C",
+        regu: "Melati",
+        avatarBg: "from-amber-500 to-amber-900",
+        photoUrl: "",
+        orgExperience:
+          "Sekretaris Umum OSIS SMPN 1 Wates, Anggota Dewan Galang Prasa Diga Sakti, Ketua Panitia Bakti Sosial Ramadan.",
+        scoutExperience:
+          "Pemimpin Regu Melati, Juara 1 Lomba Sandi & Semaphore Tingkat Kabupaten, Penggalang Ramu & Rakit.",
+        vision:
+          "Menjadikan Pramuka SMP Negeri 1 Wates sebagai organisasi yang inklusif, kreatif, peduli lingkungan, dan menjunjung tinggi nilai Dasa Darma.",
+        mission:
+          "1. Menghadirkan metode latihan kepramukaan yang variatif, menyenangkan, dan tidak monoton.\n2. Menggerakkan aksi peduli lingkungan sekolah hijau (Zero Waste Scout).\n3. Membangun komunikasi terbuka antara anggota, dewan galang, dan pembina.",
+        flagshipPrograms:
+          "• Prasa Diga Green Action (Gerakan penghijauan dan bank sampah gugus depan)\n• Creative Scouting Workshop (Pioneering modern, konten kreatif, dan sandi)\n• Forum Aspirasi Anggota setiap akhir bulan",
+        motivation:
+          "Setiap anggota memiliki potensi besar. Saya mencalonkan diri agar setiap suara anggota didengar dan kegiatan Pramuka menjadi momen yang paling ditunggu setiap minggu.",
+      },
+      {
+        id: "cand_03",
+        ballotNumber: 3,
+        fullName: "Dimas Satria Nugroho",
+        kelas: "VIII-E",
+        regu: "Elang",
+        avatarBg: "from-sky-500 to-slate-900",
+        photoUrl: "",
+        orgExperience:
+          "Wakil Ketua Ekstrakurikuler PMR Madya, Koordinator Perlengkapan Event Classmeeting SMPN 1 Wates.",
+        scoutExperience:
+          "Wakil Pemimpin Regu Elang, Tim Inti Lomba Tingkat II Kwarran Wates, Spesialis Tali-Temali & Navigasi Darat.",
+        vision:
+          "Membangun generasi Pramuka Prasa Diga Sakti yang sigap, mandiri, berjiwa korsa tinggi, serta unggul dalam keterampilan lapangan.",
+        mission:
+          "1. Memperkuat pelatihan teknik kepramukaan (Tekpram) dasar hingga mahir.\n2. Menumbuhkan budaya saling menghargai dan kerja sama tim tanpa membedakan angkatan.\n3. Menyiapkan kader penerus regu sejak dini secara terstruktur.",
+        flagshipPrograms:
+          "• Tekpram Masterclass (Pioneering, P3K, Kompas, dan Penjelajahan)\n• Mentoring Adik Kelas VII untuk akselerasi pelantikan Penggalang Ramu\n• Apel Evaluasi Kinerja Regu secara berkala",
+        motivation:
+          "Prasa Diga Sakti telah mengajarkan saya arti tanggung jawab dan kebersamaan. Kini saatnya saya berkontribusi penuh memimpin dengan keteladanan.",
+      },
+    ];
+
+    const DEFAULT_ELECTION_SETTINGS = {
+      id: "main_settings",
+      title: "Pemilihan Pratama Prasa Diga Sakti Periode 2026/2027",
+      organization: "Prasa Diga Sakti",
+      school: "Pramuka SMP Negeri 1 Wates",
+      tagline: "Your Voice, Your Future.",
+      status: "OPEN",
+      startDate: "2026-12-03T07:30",
+      endDate: "2026-12-03T16:00",
+      description:
+        "Pemilihan Ketua Pramuka (Pratama) Gugus Depan Prasa Diga Sakti SMP Negeri 1 Wates secara elektronik, langsung, bebas, rahasia, jujur, dan adil.",
+      instructions:
+        "1. Pelajari profil lengkap seluruh kandidat pada tahap Pengenalan Kandidat.\n2. Pilih satu kandidat Pratama sesuai hati nurani kamu.\n3. Tuliskan alasan pemilihan secara jujur dan jelas untuk diverifikasi oleh sistem AI.\n4. Konfirmasi pilihanmu. Setiap akun hanya memiliki 1 hak suara yang bersifat rahasia.",
+    };
+
+    // ========================================================================
+    // 4. AI REASON VALIDATOR SERVICE (GEMINI API WITH STRUCTURED JSON + LOCAL INTELLIGENT FALLBACK)
+    // ========================================================================
+    function localSemanticReasonValidator(cleaned, candidate) {
+      const lower = cleaned.toLowerCase();
+      const words = lower.split(/\s+/).filter(Boolean);
+
+      const spamPatterns = [
+        /^(.)\1{3,}$/,
+        /^[0-9\s\W]+$/,
+        /(hahaha|wkwk|hehe|asdf|qwerty|12345|abcd)/i,
+        /^(karena saja|asal pilih|tidak tahu|gatau|nggak tau|ga tau|terserah|bebas|coba coba|test|tes|ya|oke|ok)$/i,
+      ];
+
+      if (spamPatterns.some((rx) => rx.test(lower))) {
+        return {
+          status: "REJECTED",
+          feedback:
+            "Alasan kamu terdeteksi tidak memberikan penjelasan yang jelas atau menyerupai tulisan acak / asal pilih.",
+          suggestion: `Jelaskan alasan spesifik memilih ${candidate.fullName}, misalnya berdasarkan visi, misi, pengalaman kepramukaan, atau program kerjanya.`,
+        };
+      }
+
+      if (words.length < 3) {
+        return {
+          status: "NEEDS_REVISION",
+          feedback:
+            "Alasan masih terlalu singkat dan kurang menjelaskan dasar pemilihan kandidat.",
+          suggestion:
+            "Tambahkan penjelasan singkat mengenai kualitas kepemimpinan, visi, atau program kerja kandidat yang kamu anggap paling bermanfaat bagi Prasa Diga Sakti.",
+        };
+      }
+
+      const relevantKeywords = [
+        "visi", "misi", "program", "pengalaman", "disiplin", "pemimpin", "kepemimpinan",
+        "pratama", "pramuka", "regu", "kegiatan", "aktif", "bagus", "baik", "tegas",
+        "tanggung jawab", "kreatif", "komunikasi", "kompak", "solidaritas", "prestasi",
+        "layak", "cocok", "mampu", "membawa", "memajukan", "lingkungan", "tekpram",
+        "latihan", "contoh", "teladan", "inovatif", "peduli", "kerjasama", "kerja sama",
+        "kandidat", "calon", "nomor", "raka", "nadia", "dimas", "sekolah", "anggota"
+      ];
+
+      const hasRelevance = relevantKeywords.some((kw) => lower.includes(kw));
+      if (!hasRelevance && words.length < 6) {
+        return {
+          status: "NEEDS_REVISION",
+          feedback:
+            "Alasan belum menunjukkan keterkaitan yang jelas dengan kualitas kepemimpinan atau program kerja kandidat.",
+          suggestion:
+            "Sebutkan hal konkret yang membuat kamu yakin kandidat ini layak memimpin Prasa Diga Sakti.",
+        };
+      }
+
+      return {
+        status: "ACCEPTED",
+        feedback:
+          "Alasan dinilai relevan, logis, dan menjelaskan dasar pemilihan kandidat secara wajar.",
+        suggestion: "",
+      };
+    }
+
+    async function validateVoterReasonWithAI({ reasonText, candidate }) {
+      const cleaned = sanitizeText(reasonText);
+
+      if (!cleaned || cleaned.length < 3) {
+        return {
+          status: "REJECTED",
+          feedback:
+            "Alasan kamu masih kosong atau terlalu singkat untuk dipahami. Silakan tuliskan alasan mengapa kamu memilih kandidat tersebut.",
+          suggestion:
+            'Contoh: "Saya memilih kandidat ini karena visi dan program kerjanya dapat membuat latihan Pramuka lebih disiplin dan aktif."',
+        };
+      }
+
+      if (!geminiApiKey) {
+        await new Promise((r) => setTimeout(r, 650));
+        return localSemanticReasonValidator(cleaned, candidate);
+      }
+
+      const systemPrompt = `Anda adalah validator netral untuk E-Voting Ketua Pramuka (Pratama) Prasa Diga Sakti SMP Negeri 1 Wates.
+Tugas Anda HANYA memeriksa kualitas alasan pemilih berdasarkan 4 kriteria:
+1. Relevansi: berkaitan dengan kandidat yang dipilih atau kepemimpinan/kegiatan Pramuka.
+2. Logika: memiliki pemikiran yang dapat dipahami.
+3. Kejelasan: menjelaskan dasar pemilihan.
+4. Kewajaran: bukan spam, angka acak, tertawa acak ("HAHAHA"), atau asal jawab ("karena saja", "asal pilih", "tidak tahu").
+
+ATURAN PENTING:
+- Pahami Bahasa Indonesia formal maupun bahasa santai siswa SMP.
+- JANGAN menilai berdasarkan panjang tulisan. Alasan singkat yang logis (misalnya: "Visinya bagus dan berpengalaman di regu") HARUS DITERIMA (ACCEPTED).
+- Kritik yang masuk akal terhadap kandidat lain tetap dapat diterima.
+- Anda tidak tahu identitas pemilih dan tidak boleh mengubah pilihan kandidat.
+
+Kandidat yang dipilih pemilih:
+Nomor Urut: ${candidate.ballotNumber}
+Nama: ${candidate.fullName}
+Visi: ${candidate.vision}
+Program Kerja: ${candidate.flagshipPrograms}
+
+Klasifikasikan ke dalam salah satu status:
+- ACCEPTED: Memenuhi kriteria.
+- NEEDS_REVISION: Ada maksud memilih, namun masih terlalu kabur/kurang jelas sehingga perlu diperjelas.
+- REJECTED: Spam, karakter acak, tidak relevan, atau tidak memberikan alasan sama sekali.`;
+
+      const payload = {
+        contents: [{ parts: [{ text: `Alasan pemilih: "${cleaned}"` }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              status: { type: "STRING", enum: ["ACCEPTED", "NEEDS_REVISION", "REJECTED"] },
+              feedback: { type: "STRING" },
+              suggestion: { type: "STRING" },
+            },
+            required: ["status", "feedback", "suggestion"],
+          },
+          temperature: 0.2,
+        },
+      };
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${geminiApiKey}`;
+
+      let lastError = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) throw new Error("Empty AI response");
+          const parsed = JSON.parse(rawText);
+          if (!["ACCEPTED", "NEEDS_REVISION", "REJECTED"].includes(parsed.status)) {
+            throw new Error("Invalid status returned by AI");
+          }
+          return {
+            status: parsed.status,
+            feedback: parsed.feedback,
+            suggestion: parsed.suggestion,
+          };
+        } catch (err) {
+          lastError = err;
+          await new Promise((r) => setTimeout(r, 700 * Math.pow(2, attempt)));
+        }
+      }
+
+      throw new Error(
+        `Layanan AI validasi sedang mengalami gangguan (${lastError?.message || "Timeout"}). Pengiriman suara dihentikan sementara demi menjaga kualitas validasi. Silakan coba lagi beberapa saat.`
+      );
+    }
+
+    // ========================================================================
+    // 5. EMBLEM SVG & SHARED BRANDING COMPONENTS
+    // ========================================================================
+    function PrasaDigaEmblem({ size = 48 }) {
+      return (
+        <div
+          style={{ width: size, height: size }}
+          className="relative flex items-center justify-center rounded-2xl bg-gradient-to-br from-[#0F2454] via-[#091533] to-[#050B1A] border border-amber-400/50 shadow-[0_0_25px_rgba(29,99,255,0.35)] shrink-0"
+        >
+          <svg
+            viewBox="0 0 64 64"
+            className="w-4/5 h-4/5"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M32 6L52 14V31C52 43.5 43.2 53.8 32 58C20.8 53.8 12 43.5 12 31V14L32 6Z"
+              stroke="#D4AF37"
+              strokeWidth="2.5"
+              fill="rgba(29, 99, 255, 0.14)"
+            />
+            <path
+              d="M32 14L44 28L32 48L20 28L32 14Z"
+              stroke="#38BDF8"
+              strokeWidth="2"
+              fill="rgba(56, 189, 248, 0.12)"
+            />
+            <path
+              d="M32 18V42M24 29H40M32 18L27 25M32 18L37 25"
+              stroke="#F8FAFC"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="32" cy="29" r="3" fill="#D4AF37" />
+          </svg>
+        </div>
+      );
+    }
+
+    function CandidateAvatar({ candidate, className = "w-20 h-20" }) {
+      const initials = (candidate?.fullName || "K")
+        .split(" ")
+        .slice(0, 2)
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase();
+
+      if (candidate?.photoUrl) {
+        return (
+          <img
+            src={candidate.photoUrl}
+            alt={candidate.fullName}
+            className={`${className} object-cover rounded-2xl border border-amber-400/40 shadow-lg`}
+          />
+        );
+      }
+
+      return (
+        <div
+          className={`${className} rounded-2xl bg-gradient-to-br ${
+            candidate?.avatarBg || "from-blue-600 to-slate-900"
+          } border border-amber-400/40 flex flex-col items-center justify-center text-white shadow-lg select-none`}
+        >
+          <span className="text-xl font-extrabold tracking-wider">{initials}</span>
+          <span className="text-[10px] uppercase tracking-widest text-amber-300/90 mt-0.5">
+            No. 0{candidate?.ballotNumber}
+          </span>
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 6. MAIN APPLICATION CONTROLLER
+    // ========================================================================
+    function App() {
+      const [firebaseReady, setFirebaseReady] = useState(false);
+      const [initError, setInitError] = useState("");
+      const [seeding, setSeeding] = useState(true);
+
+      const [users, setUsers] = useState([]);
+      const [candidates, setCandidates] = useState([]);
+      const [votes, setVotes] = useState([]);
+      const [electionSettings, setElectionSettings] = useState(DEFAULT_ELECTION_SETTINGS);
+      const [auditLogs, setAuditLogs] = useState([]);
+
+      const [currentUserId, setCurrentUserId] = useState(null);
+      const [loginAttempts, setLoginAttempts] = useState({ count: 0, lockUntil: 0 });
+      const [toast, setToast] = useState(null);
+      const [showPasswordModal, setShowPasswordModal] = useState(false);
+
+      const currentUser = useMemo(
+        () => users.find((u) => u.id === currentUserId) || null,
+        [users, currentUserId]
+      );
+
+      const showNotification = (type, message) => {
+        setToast({ type, message, id: Date.now() });
+      };
+
+      useEffect(() => {
+        if (!toast) return;
+        const t = setTimeout(() => setToast(null), 5000);
+        return () => clearTimeout(t);
+      }, [toast]);
+
+      useEffect(() => {
+        if (!useCloudFirebase) {
+          setFirebaseReady(true);
+          return;
+        }
+        const initAuth = async () => {
+          try {
+            if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+              await auth.signInWithCustomToken(__initial_auth_token);
+            } else {
+              await auth.signInAnonymously();
+            }
+          } catch (err) {
+            setInitError("Gagal menghubungkan autentikasi sistem: " + err.message);
+          }
+        };
+        initAuth();
+        const unsub = auth.onAuthStateChanged((user) => {
+          if (user) setFirebaseReady(true);
+        });
+        return () => unsub();
+      }, []);
+
+      useEffect(() => {
+        if (!firebaseReady) return;
+
+        let unsubUsers = () => {};
+        let unsubCands = () => {};
+        let unsubVotes = () => {};
+        let unsubSettings = () => {};
+        let unsubLogs = () => {};
+
+        const bootstrapDatabase = async () => {
+          try {
+            const existingSettings = await dbGetDoc("election_settings", "main_settings");
+            if (!existingSettings) {
+              await dbSetDoc("election_settings", "main_settings", DEFAULT_ELECTION_SETTINGS);
+            }
+
+            const existingUsers = await dbGetAll("users");
+            if (existingUsers.length === 0) {
+              const adminSalt = generateRandomHex(16);
+              const adminHash = await hashPasswordWithSalt("admin123", adminSalt);
+
+              await dbSetDoc("users", "user_admin", {
+                id: "user_admin",
+                username: "admin",
+                fullName: "Administrator Prasa Diga Sakti",
+                role: "ADMIN",
+                kelas: "Pembina / Dewan",
+                regu: "Gugus Depan",
+                passwordSalt: adminSalt,
+                passwordHash: adminHash,
+                isActive: true,
+                createdAt: new Date().toISOString(),
+              });
+
+              const sampleVoters = [
+                {
+                  id: "user_pramuka01",
+                  username: "pramuka01",
+                  fullName: "Bima Sakti Wijaya",
+                  kelas: "VIII-B",
+                  regu: "Garuda",
+                  pass: "wates2026",
+                },
+                {
+                  id: "user_pramuka02",
+                  username: "pramuka02",
+                  fullName: "Siti Aisyah Putri",
+                  kelas: "VII-A",
+                  regu: "Anggrek",
+                  pass: "wates2026",
+                },
+                {
+                  id: "user_pramuka03",
+                  username: "pramuka03",
+                  fullName: "Fajar Ramadhan",
+                  kelas: "IX-D",
+                  regu: "Harimau",
+                  pass: "wates2026",
+                },
+              ];
+
+              for (const v of sampleVoters) {
+                const salt = generateRandomHex(16);
+                const hash = await hashPasswordWithSalt(v.pass, salt);
+                await dbSetDoc("users", v.id, {
+                  id: v.id,
+                  username: v.username,
+                  fullName: v.fullName,
+                  role: "VOTER",
+                  kelas: v.kelas,
+                  regu: v.regu,
+                  passwordSalt: salt,
+                  passwordHash: hash,
+                  isActive: true,
+                  viewedCandidates: [],
+                  hasVoted: false,
+                  votedAt: null,
+                  receiptCode: null,
+                  createdAt: new Date().toISOString(),
+                });
+              }
+            }
+
+            const existingCands = await dbGetAll("candidates");
+            if (existingCands.length === 0) {
+              for (const c of INITIAL_CANDIDATES) {
+                await dbSetDoc("candidates", c.id, c);
+              }
+            }
+
+            if (useCloudFirebase) {
+              unsubSettings = getCloudDocRef("election_settings", "main_settings").onSnapshot(
+                (snap) => {
+                  if (snap.exists) setElectionSettings(snap.data());
+                },
+                (err) => console.error(err)
+              );
+              unsubUsers = getCloudColRef("users").onSnapshot(
+                (snap) => {
+                  setUsers(snap.docs.map((d) => d.data()));
+                },
+                (err) => console.error(err)
+              );
+              unsubCands = getCloudColRef("candidates").onSnapshot(
+                (snap) => {
+                  setCandidates(
+                    snap.docs
+                      .map((d) => d.data())
+                      .sort((a, b) => Number(a.ballotNumber) - Number(b.ballotNumber))
+                  );
+                },
+                (err) => console.error(err)
+              );
+              unsubVotes = getCloudColRef("votes").onSnapshot(
+                (snap) => {
+                  setVotes(snap.docs.map((d) => d.data()));
+                },
+                (err) => console.error(err)
+              );
+              unsubLogs = getCloudColRef("election_audit_logs").onSnapshot(
+                (snap) => {
+                  setAuditLogs(
+                    snap.docs
+                      .map((d) => d.data())
+                      .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+                  );
+                },
+                (err) => console.error(err)
+              );
+            } else {
+              unsubSettings = subscribeLocalCol("election_settings", (list) => {
+                const main = list.find((s) => s.id === "main_settings");
+                if (main) setElectionSettings(main);
+              });
+              unsubUsers = subscribeLocalCol("users", (list) => setUsers(list));
+              unsubCands = subscribeLocalCol("candidates", (list) =>
+                setCandidates([...list].sort((a, b) => Number(a.ballotNumber) - Number(b.ballotNumber)))
+              );
+              unsubVotes = subscribeLocalCol("votes", (list) => setVotes(list));
+              unsubLogs = subscribeLocalCol("election_audit_logs", (list) =>
+                setAuditLogs([...list].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)))
+              );
+            }
+
+            setSeeding(false);
+          } catch (err) {
+            setInitError("Kesalahan inisialisasi database: " + err.message);
+            setSeeding(false);
+          }
+        };
+
+        bootstrapDatabase();
+
+        return () => {
+          unsubUsers();
+          unsubCands();
+          unsubVotes();
+          unsubSettings();
+          unsubLogs();
+        };
+      }, [firebaseReady]);
+
+      const recordAuditLog = async (actorUsername, action, details) => {
+        try {
+          const logId = `log_${Date.now()}_${generateRandomHex(4)}`;
+          await dbSetDoc("election_audit_logs", logId, {
+            id: logId,
+            actor: actorUsername,
+            action,
+            details,
+            timestamp: new Date().toISOString(),
+          });
+        } catch {}
+      };
+
+      const handleLogin = async (usernameInput, passwordInput) => {
+        const now = Date.now();
+        if (loginAttempts.lockUntil > now) {
+          const secs = Math.ceil((loginAttempts.lockUntil - now) / 1000);
+          throw new Error(`Terlalu banyak percobaan login gagal. Silakan tunggu ${secs} detik.`);
+        }
+
+        const cleanUser = sanitizeText(usernameInput).toLowerCase();
+        const matched = users.find(
+          (u) => u.username.toLowerCase() === cleanUser && u.isActive !== false
+        );
+
+        if (!matched) {
+          const nextCount = loginAttempts.count + 1;
+          setLoginAttempts({
+            count: nextCount,
+            lockUntil: nextCount >= 5 ? now + 30000 : 0,
+          });
+          throw new Error("Username atau password tidak valid.");
+        }
+
+        const computedHash = await hashPasswordWithSalt(passwordInput, matched.passwordSalt);
+        if (computedHash !== matched.passwordHash) {
+          const nextCount = loginAttempts.count + 1;
+          setLoginAttempts({
+            count: nextCount,
+            lockUntil: nextCount >= 5 ? now + 30000 : 0,
+          });
+          throw new Error("Username atau password tidak valid.");
+        }
+
+        setLoginAttempts({ count: 0, lockUntil: 0 });
+        setCurrentUserId(matched.id);
+
+        if (matched.role === "ADMIN") {
+          await recordAuditLog(
+            matched.username,
+            "ADMIN_LOGIN",
+            "Administrator masuk ke dashboard sistem."
+          );
+        }
+        showNotification("success", `Selamat datang, ${matched.fullName}!`);
+      };
+
+      const handleLogout = async () => {
+        if (currentUser?.role === "ADMIN") {
+          await recordAuditLog(
+            currentUser.username,
+            "ADMIN_LOGOUT",
+            "Administrator keluar dari sesi."
+          );
+        }
+        setCurrentUserId(null);
+        showNotification("info", "Kamu telah berhasil keluar dari sistem.");
+      };
+
+      const handleChangeOwnPassword = async (oldPassword, newPassword) => {
+        if (!currentUser) return;
+        if (newPassword.length < 6) {
+          throw new Error("Password baru minimal 6 karakter.");
+        }
+
+        const oldHash = await hashPasswordWithSalt(oldPassword, currentUser.passwordSalt);
+        if (oldHash !== currentUser.passwordHash) {
+          throw new Error("Password lama yang kamu masukkan salah.");
+        }
+
+        const newSalt = generateRandomHex(16);
+        const newHash = await hashPasswordWithSalt(newPassword, newSalt);
+
+        await dbUpdateDoc("users", currentUser.id, {
+          passwordSalt: newSalt,
+          passwordHash: newHash,
+        });
+
+        if (currentUser.role === "ADMIN") {
+          await recordAuditLog(
+            currentUser.username,
+            "CHANGE_PASSWORD",
+            "Administrator memperbarui password akun."
+          );
+        }
+        showNotification("success", "Password berhasil diperbarui dengan aman.");
+        setShowPasswordModal(false);
+      };
+
+      if (initError) {
+        return (
+          <div className="min-h-screen bg-[#060D1F] text-white flex items-center justify-center p-6">
+            <div className="max-w-md w-full bg-[#0B1736] border border-red-500/40 rounded-3xl p-8 text-center shadow-2xl">
+              <AlertTriangle className="w-12 h-12 text-red-400 mx-auto mb-4" />
+              <h2 className="text-xl font-bold mb-2">Gangguan Koneksi Sistem</h2>
+              <p className="text-sm text-slate-300 mb-6">{initError}</p>
+              <button
+                onClick={() => window.location.reload()}
+                className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 font-semibold text-sm transition"
+              >
+                Muat Ulang Sistem
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      if (!firebaseReady || seeding) {
+        return (
+          <div className="min-h-screen bg-[#060D1F] text-white flex flex-col items-center justify-center p-6">
+            <PrasaDigaEmblem size={72} />
+            <div className="mt-6 flex items-center gap-3 text-sky-400 font-semibold">
+              <RefreshCw className="w-5 h-5 animate-spin" />
+              <span>Menyiapkan Infrastruktur E-Voting Prasa Diga Sakti...</span>
+            </div>
+            <p className="text-xs text-slate-400 mt-2">
+              Pramuka SMP Negeri 1 Wates &bull; Enkripsi & Keamanan Aktif
+            </p>
+          </div>
+        );
+      }
+
+      return (
+        <div className="min-h-screen bg-[#060D1F] text-slate-100 font-sans selection:bg-blue-600 selection:text-white">
+          {toast && (
+            <div className="fixed top-5 right-5 z-50 max-w-sm w-full animate-[fadeIn_0.25s_ease-out]">
+              <div
+                className={`flex items-start gap-3 p-4 rounded-2xl border backdrop-blur-xl shadow-2xl ${
+                  toast.type === "success"
+                    ? "bg-emerald-950/90 border-emerald-500/50 text-emerald-100"
+                    : toast.type === "error"
+                    ? "bg-red-950/90 border-red-500/50 text-red-100"
+                    : "bg-slate-900/90 border-sky-500/50 text-sky-100"
+                }`}
+              >
+                {toast.type === "success" ? (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                ) : toast.type === "error" ? (
+                  <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+                ) : (
+                  <Info className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
+                )}
+                <p className="text-xs leading-relaxed flex-1">{toast.message}</p>
+                <button
+                  onClick={() => setToast(null)}
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!currentUser ? (
+            <LoginPage
+              settings={electionSettings}
+              onLogin={handleLogin}
+              lockUntil={loginAttempts.lockUntil}
+            />
+          ) : currentUser.role === "ADMIN" ? (
+            <AdminDashboard
+              currentUser={currentUser}
+              users={users}
+              candidates={candidates}
+              votes={votes}
+              electionSettings={electionSettings}
+              auditLogs={auditLogs}
+              onLogout={handleLogout}
+              onOpenPasswordModal={() => setShowPasswordModal(true)}
+              recordAuditLog={recordAuditLog}
+              showNotification={showNotification}
+            />
+          ) : (
+            <VoterPortal
+              currentUser={currentUser}
+              candidates={candidates}
+              votes={votes}
+              users={users}
+              electionSettings={electionSettings}
+              onLogout={handleLogout}
+              onOpenPasswordModal={() => setShowPasswordModal(true)}
+              showNotification={showNotification}
+            />
+          )}
+
+          {showPasswordModal && currentUser && (
+            <ChangePasswordModal
+              onClose={() => setShowPasswordModal(false)}
+              onSubmit={handleChangeOwnPassword}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 7. LOGIN PAGE
+    // ========================================================================
+    function LoginPage({ settings, onLogin, lockUntil }) {
+      const [username, setUsername] = useState("");
+      const [password, setPassword] = useState("");
+      const [showPassword, setShowPassword] = useState(false);
+      const [loading, setLoading] = useState(false);
+      const [errorMsg, setErrorMsg] = useState("");
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        setErrorMsg("");
+        if (!username.trim() || !password) {
+          setErrorMsg("Harap masukkan username dan password.");
+          return;
+        }
+        setLoading(true);
+        try {
+          await onLogin(username, password);
+        } catch (err) {
+          setErrorMsg(err.message);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      return (
+        <div className="min-h-screen relative overflow-hidden flex flex-col justify-between bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#0E2252] via-[#060D1F] to-[#030712]">
+          <div className="pointer-events-none absolute -top-32 -left-32 w-96 h-96 rounded-full bg-blue-600/20 blur-3xl" />
+          <div className="pointer-events-none absolute bottom-0 right-0 w-[28rem] h-[28rem] rounded-full bg-amber-500/10 blur-3xl" />
+
+          <header className="relative z-10 max-w-6xl w-full mx-auto px-6 pt-6 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <PrasaDigaEmblem size={44} />
+              <div>
+                <div className="text-xs font-bold tracking-widest uppercase text-amber-400">
+                  {settings.organization}
+                </div>
+                <div className="text-xs text-slate-300">{settings.school}</div>
+              </div>
+            </div>
+            <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs text-sky-300">
+              <Shield className="w-3.5 h-3.5 text-amber-400" />
+              <span>Sistem Pemilihan Terenkripsi</span>
+            </div>
+          </header>
+
+          <main className="relative z-10 max-w-5xl w-full mx-auto px-6 py-10 grid lg:grid-cols-12 gap-10 items-center">
+            <div className="lg:col-span-7 space-y-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 border border-blue-400/30 text-sky-300 text-xs font-semibold">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <span>Platform Pemilihan Ketua Pramuka Digital</span>
+              </div>
+
+              <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
+                E-Voting{" "}
+                <span className="bg-gradient-to-r from-sky-400 via-blue-400 to-amber-300 bg-clip-text text-transparent">
+                  Pratama
+                </span>
+              </h1>
+
+              <p className="text-lg font-medium text-amber-300/95 tracking-wide">
+                "{settings.tagline}"
+              </p>
+
+              <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
+                Selamat datang di portal resmi pemilihan Ketua Pramuka (Pratama)
+                Gugus Depan <strong className="text-white">Prasa Diga Sakti</strong>,{" "}
+                <strong className="text-white">SMP Negeri 1 Wates</strong>. Setiap
+                anggota memiliki satu hak suara rahasia yang dilindungi sistem
+                validasi cerdas.
+              </p>
+
+              <div className="grid grid-cols-3 gap-3 pt-2 max-w-lg">
+                <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
+                  <div className="text-sky-400 font-bold text-sm">1 Anggota</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">1 Hak Suara Sah</div>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
+                  <div className="text-amber-400 font-bold text-sm">Anonim</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">Kerahasiaan Terjamin</div>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
+                  <div className="text-emerald-400 font-bold text-sm">AI Verified</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">Validasi Alasan Cerdas</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5">
+              <div className="bg-[#0B1736]/85 backdrop-blur-2xl border border-slate-700/70 rounded-3xl p-7 sm:p-8 shadow-[0_20px_60px_rgba(0,0,0,0.65)]">
+                <div className="flex items-center gap-3 mb-6">
+                  <PrasaDigaEmblem size={46} />
+                  <div>
+                    <h2 className="text-xl font-bold text-white">Masuk ke Portal</h2>
+                    <p className="text-xs text-slate-400">
+                      Gunakan akun resmi dari Panitia / Administrator
+                    </p>
+                  </div>
+                </div>
+
+                {errorMsg && (
+                  <div className="mb-5 p-3.5 rounded-2xl bg-red-500/15 border border-red-500/40 flex items-start gap-2.5 text-red-200 text-xs">
+                    <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Username Anggota / Administrator
+                    </label>
+                    <input
+                      type="text"
+                      autoComplete="username"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="Masukkan username kamu"
+                      className="w-full px-4 py-3 rounded-xl bg-[#060D1F] border border-slate-700 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 outline-none text-sm text-white placeholder-slate-500 transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Masukkan password"
+                        className="w-full pl-4 pr-11 py-3 rounded-xl bg-[#060D1F] border border-slate-700 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 outline-none text-sm text-white placeholder-slate-500 transition"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label="Tampilkan atau sembunyikan password"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-sky-300 transition"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading || lockUntil > Date.now()}
+                    className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 hover:from-blue-500 hover:to-sky-400 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    {loading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Memverifikasi Kredensial...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-4 h-4" />
+                        <span>Login Sekarang</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                <div className="mt-6 pt-5 border-t border-slate-800">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5 flex items-center justify-between">
+                    <span>Akun Pengujian Cepat</span>
+                    <span className="text-amber-400">Klik untuk isi</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUsername("pramuka01");
+                        setPassword("wates2026");
+                        setErrorMsg("");
+                      }}
+                      className="p-2.5 rounded-xl bg-white/[0.03] hover:bg-blue-500/15 border border-slate-800 hover:border-sky-500/40 text-left transition"
+                    >
+                      <div className="text-xs font-bold text-sky-300">Pemilih Siswa</div>
+                      <div className="text-[11px] text-slate-400">pramuka01 / wates2026</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUsername("admin");
+                        setPassword("admin123");
+                        setErrorMsg("");
+                      }}
+                      className="p-2.5 rounded-xl bg-white/[0.03] hover:bg-amber-500/15 border border-slate-800 hover:border-amber-500/40 text-left transition"
+                    >
+                      <div className="text-xs font-bold text-amber-300">Administrator</div>
+                      <div className="text-[11px] text-slate-400">admin / admin123</div>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </main>
+
+          <footer className="relative z-10 text-center py-5 px-6 text-xs text-slate-500 border-t border-white/5">
+            &copy; {new Date().getFullYear()} E-Voting Pratama &bull; Prasa Diga Sakti &mdash; Pramuka SMP Negeri 1 Wates.
+          </footer>
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 8. CHANGE PASSWORD MODAL
+    // ========================================================================
+    function ChangePasswordModal({ onClose, onSubmit }) {
+      const [oldPass, setOldPass] = useState("");
+      const [newPass, setNewPass] = useState("");
+      const [confirmPass, setConfirmPass] = useState("");
+      const [loading, setLoading] = useState(false);
+      const [err, setErr] = useState("");
+
+      const handleForm = async (e) => {
+        e.preventDefault();
+        setErr("");
+        if (newPass !== confirmPass) {
+          setErr("Konfirmasi password baru tidak cocok.");
+          return;
+        }
+        setLoading(true);
+        try {
+          await onSubmit(oldPass, newPass);
+        } catch (error) {
+          setErr(error.message);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0B1736] border border-slate-700 rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl">
+            <div className="flex items-center justify-between mb-5">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <h3 className="text-lg font-bold text-white">Ganti Password Akun</h3>
+              </div>
+              <button onClick={onClose} className="text-slate-400 hover:text-white p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {err && (
+              <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-200">
+                {err}
+              </div>
+            )}
+
+            <form onSubmit={handleForm} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Password Saat Ini
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={oldPass}
+                  onChange={(e) => setOldPass(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white outline-none focus:border-sky-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Password Baru (Minimal 6 karakter)
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={newPass}
+                  onChange={(e) => setNewPass(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white outline-none focus:border-sky-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Ulangi Password Baru
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={confirmPass}
+                  onChange={(e) => setConfirmPass(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white outline-none focus:border-sky-400"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2.5 rounded-xl border border-slate-700 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white"
+                >
+                  {loading ? "Menyimpan..." : "Simpan Password"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 9. VOTER PORTAL
+    // ========================================================================
+    function VoterPortal({
+      currentUser,
+      candidates,
+      votes,
+      users,
+      electionSettings,
+      onLogout,
+      onOpenPasswordModal,
+      showNotification,
+    }) {
+      const [voterView, setVoterView] = useState("DASHBOARD");
+      const [detailModalCandidate, setDetailModalCandidate] = useState(null);
+
+      const [selectedCandidateId, setSelectedCandidateId] = useState(null);
+      const [reasonText, setReasonText] = useState("");
+      const [aiValidating, setAiValidating] = useState(false);
+      const [aiResult, setAiResult] = useState(null);
+      const [aiServiceError, setAiServiceError] = useState("");
+      const [submittingVote, setSubmittingVote] = useState(false);
+      const [voteReceipt, setVoteReceipt] = useState(null);
+
+      const viewedIds = currentUser.viewedCandidates || [];
+      const allCandidatesViewed =
+        candidates.length > 0 && candidates.every((c) => viewedIds.includes(c.id));
+
+      const selectedCandidate = useMemo(
+        () => candidates.find((c) => c.id === selectedCandidateId) || null,
+        [candidates, selectedCandidateId]
+      );
+
+      const voterStatus = useMemo(() => {
+        if (currentUser.hasVoted) {
+          return {
+            label: "Sudah Memilih",
+            color: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
+            dot: "bg-emerald-400",
+          };
+        }
+        if (viewedIds.length > 0 || voterView !== "DASHBOARD") {
+          return {
+            label: "Sedang Dalam Proses",
+            color: "bg-amber-500/15 text-amber-300 border-amber-500/40",
+            dot: "bg-amber-400",
+          };
+        }
+        return {
+          label: "Belum Memilih",
+          color: "bg-sky-500/15 text-sky-300 border-sky-500/40",
+          dot: "bg-sky-400",
+        };
+      }, [currentUser.hasVoted, viewedIds.length, voterView]);
+
+      const handleMarkCandidateViewed = async (candidateId) => {
+        if (viewedIds.includes(candidateId)) return;
+        try {
+          const updated = Array.from(new Set([...viewedIds, candidateId]));
+          await dbUpdateDoc("users", currentUser.id, {
+            viewedCandidates: updated,
+          });
+        } catch {}
+      };
+
+      const handleOpenCandidateDetail = (candidate) => {
+        setDetailModalCandidate(candidate);
+        handleMarkCandidateViewed(candidate.id);
+      };
+
+      const handleStartElectionFlow = () => {
+        if (electionSettings.status !== "OPEN") {
+          showNotification("error", "Pemungutan suara sedang tidak dibuka oleh panitia.");
+          return;
+        }
+        if (currentUser.hasVoted) {
+          showNotification("info", "Kamu sudah menggunakan hak suara.");
+          return;
+        }
+        setVoterView("CANDIDATE_INTRO");
+      };
+
+      const handleValidateReason = async () => {
+        if (!selectedCandidate) return;
+        setAiValidating(true);
+        setAiResult(null);
+        setAiServiceError("");
+
+        try {
+          const result = await validateVoterReasonWithAI({
+            reasonText,
+            candidate: selectedCandidate,
+          });
+          setAiResult(result);
+
+          if (result.status === "ACCEPTED") {
+            showNotification(
+              "success",
+              "Alasan berhasil diverifikasi! Kamu dapat melanjutkan ke tahap konfirmasi."
+            );
+          } else {
+            showNotification(
+              "error",
+              "Alasan kamu belum dapat diterima. Silakan perbaiki sesuai saran."
+            );
+          }
+        } catch (err) {
+          setAiServiceError(err.message);
+          showNotification("error", err.message);
+        } finally {
+          setAiValidating(false);
+        }
+      };
+
+      const handleConfirmAndCastVote = async () => {
+        if (
+          !selectedCandidate ||
+          aiResult?.status !== "ACCEPTED" ||
+          electionSettings.status !== "OPEN"
+        ) {
+          return;
+        }
+
+        setSubmittingVote(true);
+        try {
+          const ballotToken = `TKN-${generateRandomHex(12).toUpperCase()}`;
+          const referenceCode = `PDS-${new Date().getFullYear()}-${generateRandomHex(4).toUpperCase()}`;
+          const castTimestamp = new Date().toISOString();
+
+          if (useCloudFirebase) {
+            const userRef = getCloudDocRef("users", currentUser.id);
+            const tokenRef = getCloudDocRef("ballot_tokens", ballotToken);
+            const voteRef = getCloudDocRef("votes", `vote_${ballotToken}`);
+            const reasonRef = getCloudDocRef("reason_validation", `rsn_${ballotToken}`);
+
+            await db.runTransaction(async (transaction) => {
+              const userSnap = await transaction.get(userRef);
+              if (!userSnap.exists) throw new Error("Akun pemilih tidak ditemukan.");
+              const userData = userSnap.data();
+              if (userData.hasVoted) {
+                throw new Error("Suara ganda ditolak: Akun ini sudah menggunakan hak suaranya.");
+              }
+
+              transaction.update(userRef, {
+                hasVoted: true,
+                votedAt: castTimestamp,
+                receiptCode: referenceCode,
+              });
+              transaction.set(tokenRef, {
+                token: ballotToken,
+                used: true,
+                usedAt: castTimestamp,
+              });
+              transaction.set(voteRef, {
+                id: `vote_${ballotToken}`,
+                ballotToken,
+                candidateId: selectedCandidate.id,
+                castAt: castTimestamp,
+              });
+              transaction.set(reasonRef, {
+                id: `rsn_${ballotToken}`,
+                ballotToken,
+                candidateId: selectedCandidate.id,
+                reasonText: sanitizeText(reasonText),
+                validationStatus: "ACCEPTED",
+                validatedAt: castTimestamp,
+              });
+            });
+          } else {
+            const freshUser = await dbGetDoc("users", currentUser.id);
+            if (!freshUser) throw new Error("Akun pemilih tidak ditemukan.");
+            if (freshUser.hasVoted) {
+              throw new Error("Suara ganda ditolak: Akun ini sudah menggunakan hak suaranya.");
+            }
+
+            await dbUpdateDoc("users", currentUser.id, {
+              hasVoted: true,
+              votedAt: castTimestamp,
+              receiptCode: referenceCode,
+            });
+            await dbSetDoc("ballot_tokens", ballotToken, {
+              token: ballotToken,
+              used: true,
+              usedAt: castTimestamp,
+            });
+            await dbSetDoc("votes", `vote_${ballotToken}`, {
+              id: `vote_${ballotToken}`,
+              ballotToken,
+              candidateId: selectedCandidate.id,
+              castAt: castTimestamp,
+            });
+            await dbSetDoc("reason_validation", `rsn_${ballotToken}`, {
+              id: `rsn_${ballotToken}`,
+              ballotToken,
+              candidateId: selectedCandidate.id,
+              reasonText: sanitizeText(reasonText),
+              validationStatus: "ACCEPTED",
+              validatedAt: castTimestamp,
+            });
+          }
+
+          setVoteReceipt({
+            referenceCode,
+            castAt: castTimestamp,
+          });
+          setVoterView("VOTE_SUCCESS");
+          showNotification(
+            "success",
+            "Suara kamu berhasil direkam secara permanen dan rahasia!"
+          );
+        } catch (err) {
+          showNotification("error", err.message);
+        } finally {
+          setSubmittingVote(false);
+        }
+      };
+
+      return (
+        <div className="min-h-screen flex flex-col bg-[#060D1F]">
+          <header className="sticky top-0 z-30 bg-[#060D1F]/90 backdrop-blur-xl border-b border-slate-800/80">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+              <button
+                onClick={() => setVoterView("DASHBOARD")}
+                className="flex items-center gap-3 text-left"
+              >
+                <PrasaDigaEmblem size={38} />
+                <div>
+                  <div className="text-sm font-extrabold text-white tracking-tight">
+                    E-Voting Pratama
+                  </div>
+                  <div className="text-[11px] text-amber-400 font-medium">
+                    Prasa Diga Sakti &bull; SMPN 1 Wates
+                  </div>
+                </div>
+              </button>
+
+              <div className="flex items-center gap-2 sm:gap-3">
+                <button
+                  onClick={() => setVoterView("RESULTS")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+                    voterView === "RESULTS"
+                      ? "bg-amber-500 text-slate-950"
+                      : "bg-white/5 hover:bg-white/10 text-amber-300 border border-amber-500/30"
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Perolehan Suara Live</span>
+                </button>
+
+                <button
+                  onClick={onOpenPasswordModal}
+                  title="Ganti Password"
+                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 border border-slate-800 transition"
+                >
+                  <KeyRound className="w-4 h-4" />
+                </button>
+
+                <button
+                  onClick={onLogout}
+                  className="px-3 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 text-xs font-semibold flex items-center gap-1.5 transition"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Keluar</span>
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+            {voterView === "DASHBOARD" && (
+              <div className="space-y-6">
+                <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0E2356] via-[#0A1738] to-[#071026] border border-blue-500/25 p-6 sm:p-8 shadow-2xl">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div className="space-y-2">
+                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-sky-300">
+                        <span>Salam Pramuka!</span>
+                        <span>&bull;</span>
+                        <span>Regu {currentUser.regu}</span>
+                        <span>&bull;</span>
+                        <span>Kelas {currentUser.kelas}</span>
+                      </div>
+                      <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
+                        Halo, {currentUser.fullName}
+                      </h1>
+                      <p className="text-sm text-slate-300 max-w-2xl">
+                        {electionSettings.description}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col items-start md:items-end gap-2 shrink-0">
+                      <span className="text-[11px] uppercase tracking-wider text-slate-400">
+                        Status Hak Suara Kamu
+                      </span>
+                      <div
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-2xl border text-xs font-bold ${voterStatus.color}`}
+                      >
+                        <span className={`w-2 h-2 rounded-full ${voterStatus.dot}`} />
+                        {voterStatus.label}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-7 pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+                      <div className="flex items-center gap-1.5">
+                        <Calendar className="w-4 h-4 text-amber-400" />
+                        <span>
+                          Jadwal:{" "}
+                          <strong className="text-white">
+                            {electionSettings.startDate?.replace("T", " ")}
+                          </strong>{" "}
+                          s/d{" "}
+                          <strong className="text-white">
+                            {electionSettings.endDate?.replace("T", " ")}
+                          </strong>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Clock className="w-4 h-4 text-sky-400" />
+                        <span>
+                          Status Pemilihan:{" "}
+                          <strong
+                            className={
+                              electionSettings.status === "OPEN"
+                                ? "text-emerald-400"
+                                : "text-amber-400"
+                            }
+                          >
+                            {electionSettings.status === "OPEN"
+                              ? "SEDANG BERLANGSUNG"
+                              : electionSettings.status === "CLOSED"
+                              ? "SUDAH DITUTUP"
+                              : "BELUM DIBUKA"}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        onClick={() => setVoterView("RESULTS")}
+                        className="px-5 py-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-bold text-sm flex items-center gap-2 transition cursor-pointer"
+                      >
+                        <BarChart3 className="w-4 h-4" />
+                        <span>Lihat Hasil Suara Live</span>
+                      </button>
+
+                      {currentUser.hasVoted ? (
+                        <button
+                          onClick={() => setVoterView("VOTE_SUCCESS")}
+                          className="px-5 py-3 rounded-2xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 font-bold text-sm flex items-center gap-2"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Lihat Bukti Partisipasi</span>
+                        </button>
+                      ) : electionSettings.status === "OPEN" ? (
+                        <button
+                          onClick={handleStartElectionFlow}
+                          className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white font-bold text-sm shadow-lg shadow-blue-600/30 flex items-center gap-2 transition cursor-pointer"
+                        >
+                          <span>Mulai Pemilihan</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      ) : (
+                        <div className="px-5 py-3 rounded-2xl bg-slate-800 text-slate-400 text-xs font-semibold">
+                          Pemungutan suara tidak aktif
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-7 bg-[#0B1736] border border-slate-800 rounded-3xl p-6">
+                    <h2 className="text-base font-bold text-white mb-4 flex items-center gap-2">
+                      <Award className="w-5 h-5 text-amber-400" />
+                      <span>Tahapan Pemilihan Digital</span>
+                    </h2>
+                    <div className="space-y-3">
+                      {[
+                        {
+                          step: "01",
+                          title: "Pengenalan Seluruh Kandidat (Wajib)",
+                          desc: "Membaca profil lengkap, visi, misi, pengalaman, dan program kerja semua calon Pratama.",
+                          done: allCandidatesViewed || currentUser.hasVoted,
+                        },
+                        {
+                          step: "02",
+                          title: "Pemilihan Kandidat Pratama",
+                          desc: "Memilih satu calon Pratama pada surat suara elektronik gabungan.",
+                          done: currentUser.hasVoted,
+                        },
+                        {
+                          step: "03",
+                          title: "Pengisian Alasan & Validasi AI",
+                          desc: "Menjelaskan dasar pemilihan secara logis yang diverifikasi otomatis oleh AI.",
+                          done: currentUser.hasVoted,
+                        },
+                        {
+                          step: "04",
+                          title: "Konfirmasi & Pengiriman Suara Rahasia",
+                          desc: "Suara dikunci secara anonim menggunakan token sekali pakai.",
+                          done: currentUser.hasVoted,
+                        },
+                      ].map((item) => (
+                        <div
+                          key={item.step}
+                          className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-[#060D1F] border border-slate-800/90"
+                        >
+                          <div
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                              item.done
+                                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                                : "bg-blue-500/15 text-sky-400 border border-blue-500/30"
+                            }`}
+                          >
+                            {item.done ? <Check className="w-4 h-4" /> : item.step}
+                          </div>
+                          <div>
+                            <div className="text-sm font-bold text-white">{item.title}</div>
+                            <div className="text-xs text-slate-400 mt-0.5">{item.desc}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-5 bg-[#0B1736] border border-slate-800 rounded-3xl p-6 flex flex-col justify-between">
+                    <div>
+                      <h2 className="text-base font-bold text-white mb-4 flex items-center gap-2">
+                        <HelpCircle className="w-5 h-5 text-sky-400" />
+                        <span>Petunjuk Penggunaan</span>
+                      </h2>
+                      <div className="text-xs text-slate-300 space-y-2.5 whitespace-pre-line leading-relaxed bg-[#060D1F] p-4 rounded-2xl border border-slate-800">
+                        {electionSettings.instructions}
+                      </div>
+                    </div>
+
+                    <div className="mt-5 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5">
+                      <Shield className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <span>
+                        Identitasmu dipisahkan secara kriptografis dari data pilihan
+                        kandidat. Tidak ada panitia maupun admin yang dapat melihat
+                        siapa kandidat pilihanmu.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {voterView === "CANDIDATE_INTRO" && !currentUser.hasVoted && (
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#0B1736] border border-slate-800 rounded-3xl p-6">
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                      Tahap 1 dari 4 &bull; Pengenalan Kandidat
+                    </div>
+                    <h1 className="text-2xl font-extrabold text-white mt-1">
+                      Kenali Seluruh Calon Pratama
+                    </h1>
+                    <p className="text-xs text-slate-300 mt-1">
+                      Kamu <strong>wajib membuka dan membaca profil lengkap</strong>{" "}
+                      seluruh kandidat sebelum tombol menuju bilik pemilihan dibuka.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col items-start sm:items-end gap-1.5 shrink-0">
+                    <div className="text-xs font-bold text-sky-300">
+                      Terbaca: {candidates.filter((c) => viewedIds.includes(c.id)).length} /{" "}
+                      {candidates.length} Kandidat
+                    </div>
+                    <div className="w-44 h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-300"
+                        style={{
+                          width: `${
+                            candidates.length
+                              ? (candidates.filter((c) => viewedIds.includes(c.id)).length /
+                                  candidates.length) *
+                                100
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {candidates.map((cand) => {
+                    const isRead = viewedIds.includes(cand.id);
+                    return (
+                      <div
+                        key={cand.id}
+                        className={`group rounded-3xl bg-[#0B1736] border transition-all duration-300 flex flex-col justify-between overflow-hidden shadow-xl ${
+                          isRead
+                            ? "border-emerald-500/40"
+                            : "border-slate-800 hover:border-sky-500/50"
+                        }`}
+                      >
+                        <div className="p-6 space-y-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <span className="px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-extrabold">
+                              No. Urut 0{cand.ballotNumber}
+                            </span>
+                            {isRead ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-semibold">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Sudah Dibaca
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 text-[11px]">
+                                Belum Dibaca
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-4">
+                            <CandidateAvatar candidate={cand} className="w-20 h-20 shrink-0" />
+                            <div>
+                              <h3 className="text-lg font-bold text-white leading-snug">
+                                {cand.fullName}
+                              </h3>
+                              <p className="text-xs text-sky-400 font-medium mt-0.5">
+                                Kelas {cand.kelas} &bull; Regu {cand.regu}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="p-3.5 rounded-2xl bg-[#060D1F] border border-slate-800/90">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-400 mb-1">
+                              Visi Utama
+                            </div>
+                            <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
+                              "{cand.vision}"
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="px-6 pb-6">
+                          <button
+                            onClick={() => handleOpenCandidateDetail(cand)}
+                            className={`w-full py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer ${
+                              isRead
+                                ? "bg-slate-800 hover:bg-slate-700 text-white"
+                                : "bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white shadow-lg shadow-blue-600/20"
+                            }`}
+                          >
+                            <Eye className="w-4 h-4" />
+                            <span>
+                              {isRead ? "Lihat Ulang Profil Lengkap" : "Baca Profil & Visi Misi"}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#0B1736] border border-slate-800 rounded-3xl p-5">
+                  <button
+                    onClick={() => setVoterView("DASHBOARD")}
+                    className="px-5 py-2.5 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Kembali ke Dashboard
+                  </button>
+
+                  {allCandidatesViewed ? (
+                    <button
+                      onClick={() => setVoterView("VOTE_SELECT")}
+                      className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 transition cursor-pointer"
+                    >
+                      <span>Lanjut ke Pemilihan</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <div className="text-xs text-amber-300 flex items-center gap-2">
+                      <Lock className="w-4 h-4" />
+                      <span>
+                        Buka semua {candidates.length} profil kandidat untuk membuka akses
+                        pemungutan suara.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {voterView === "VOTE_SELECT" && !currentUser.hasVoted && allCandidatesViewed && (
+              <div className="space-y-6">
+                <div className="bg-[#0B1736] border border-slate-800 rounded-3xl p-6">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                    Tahap 2 dari 4 &bull; Surat Suara Elektronik
+                  </div>
+                  <h1 className="text-2xl font-extrabold text-white mt-1">
+                    Pilih Calon Pratama Pilihanmu
+                  </h1>
+                  <p className="text-xs text-slate-300 mt-1">
+                    Klik kartu atau tombol <strong>Pilih Kandidat</strong>. Suara belum
+                    dikirim sebelum kamu mengisi alasan dan melakukan konfirmasi akhir.
+                  </p>
+                </div>
+
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {candidates.map((cand) => {
+                    const isSelected = selectedCandidateId === cand.id;
+                    return (
+                      <div
+                        key={cand.id}
+                        onClick={() => {
+                          setSelectedCandidateId(cand.id);
+                          setAiResult(null);
+                        }}
+                        className={`relative rounded-3xl p-6 cursor-pointer transition-all duration-300 border-2 flex flex-col justify-between ${
+                          isSelected
+                            ? "bg-gradient-to-b from-blue-950/90 to-[#0B1736] border-amber-400 shadow-[0_0_35px_rgba(212,175,55,0.25)] scale-[1.01]"
+                            : "bg-[#0B1736] border-slate-800 hover:border-sky-500/50"
+                        }`}
+                      >
+                        {isSelected && (
+                          <div className="absolute -top-3.5 right-5 px-3.5 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold shadow-lg flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Kandidat Terpilih
+                          </div>
+                        )}
+
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between">
+                            <span className="text-2xl font-black text-amber-400">
+                              0{cand.ballotNumber}
+                            </span>
+                            <span className="text-xs text-slate-400">
+                              Kelas {cand.kelas} &bull; Regu {cand.regu}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-col items-center text-center pt-2">
+                            <CandidateAvatar candidate={cand} className="w-24 h-24 mb-3" />
+                            <h3 className="text-lg font-extrabold text-white">{cand.fullName}</h3>
+                          </div>
+
+                          <div className="p-3.5 rounded-2xl bg-[#060D1F]/90 border border-slate-800">
+                            <div className="text-[11px] font-semibold text-sky-400 mb-1">
+                              Ringkasan Visi:
+                            </div>
+                            <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
+                              "{cand.vision}"
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedCandidateId(cand.id);
+                            setAiResult(null);
+                          }}
+                          className={`mt-5 w-full py-3 rounded-xl font-bold text-xs transition ${
+                            isSelected
+                              ? "bg-amber-400 text-slate-950 shadow-md"
+                              : "bg-blue-600/20 hover:bg-blue-600/30 text-sky-300 border border-blue-500/30"
+                          }`}
+                        >
+                          {isSelected ? "✓ Terpilih" : "Pilih Kandidat"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#0B1736] border border-slate-800 rounded-3xl p-5">
+                  <button
+                    onClick={() => setVoterView("CANDIDATE_INTRO")}
+                    className="px-5 py-2.5 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Kembali ke Pengenalan Kandidat
+                  </button>
+
+                  <button
+                    disabled={!selectedCandidate}
+                    onClick={() => setVoterView("VOTE_REASON")}
+                    className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 disabled:opacity-40 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <span>
+                      {selectedCandidate
+                        ? `Lanjut Isi Alasan (No. 0${selectedCandidate.ballotNumber})`
+                        : "Pilih Salah Satu Kandidat"}
+                    </span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {voterView === "VOTE_REASON" && !currentUser.hasVoted && selectedCandidate && (
+              <div className="max-w-3xl mx-auto space-y-6">
+                <div className="bg-[#0B1736] border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl">
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                      Tahap 3 dari 4 &bull; Validasi Alasan Pemilihan
+                    </div>
+                    <h1 className="text-2xl font-extrabold text-white mt-1">
+                      Jelaskan Alasan Pilihanmu
+                    </h1>
+                  </div>
+
+                  <div className="flex items-center gap-4 p-4 rounded-2xl bg-[#060D1F] border border-amber-400/40">
+                    <CandidateAvatar candidate={selectedCandidate} className="w-14 h-14 shrink-0" />
+                    <div>
+                      <div className="text-xs text-amber-400 font-bold">
+                        Kandidat Pilihan Kamu &bull; No. Urut 0{selectedCandidate.ballotNumber}
+                      </div>
+                      <div className="text-base font-extrabold text-white">
+                        {selectedCandidate.fullName}
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        Kelas {selectedCandidate.kelas} &bull; Regu {selectedCandidate.regu}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <label className="block text-sm font-semibold text-sky-200 leading-relaxed">
+                      "Menurut kamu, mengapa kandidat tersebut layak menjadi Pratama? Jelaskan
+                      berdasarkan visi, misi, pengalaman, kemampuan kepemimpinan, atau kontribusi
+                      yang ingin diberikan kepada Prasa Diga Sakti."
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={reasonText}
+                      onChange={(e) => {
+                        setReasonText(e.target.value);
+                        if (aiResult) setAiResult(null);
+                      }}
+                      placeholder="Tuliskan alasanmu di sini dengan jelas dan jujur (boleh menggunakan bahasa Indonesia formal maupun santai yang sopan)..."
+                      className="w-full p-4 rounded-2xl bg-[#060D1F] border border-slate-700 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 outline-none text-sm text-white placeholder-slate-500 leading-relaxed transition"
+                    />
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>
+                        AI menilai relevansi, logika, kejelasan, dan kewajaran (bukan panjang
+                        tulisan).
+                      </span>
+                      <span>{reasonText.trim().length} karakter</span>
+                    </div>
+                  </div>
+
+                  {aiServiceError && (
+                    <div className="p-4 rounded-2xl bg-red-950/70 border border-red-500/50 text-red-200 text-xs space-y-1">
+                      <div className="font-bold flex items-center gap-1.5 text-red-300">
+                        <AlertTriangle className="w-4 h-4" />
+                        <span>Proses Pengiriman Dihentikan Sementara</span>
+                      </div>
+                      <p>{aiServiceError}</p>
+                    </div>
+                  )}
+
+                  {aiResult && (
+                    <div
+                      className={`p-5 rounded-2xl border space-y-2 ${
+                        aiResult.status === "ACCEPTED"
+                          ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-100"
+                          : aiResult.status === "NEEDS_REVISION"
+                          ? "bg-amber-950/60 border-amber-500/50 text-amber-100"
+                          : "bg-red-950/60 border-red-500/50 text-red-100"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 font-bold text-sm">
+                        {aiResult.status === "ACCEPTED" ? (
+                          <>
+                            <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                            <span>
+                              Alasan berhasil diverifikasi! Kamu dapat melanjutkan ke tahap
+                              konfirmasi.
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle className="w-5 h-5 text-amber-400" />
+                            <span>
+                              {aiResult.status === "NEEDS_REVISION"
+                                ? "Alasan Perlu Diperjelas (NEEDS REVISION)"
+                                : "Alasan Belum Dapat Diterima (REJECTED)"}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <p className="text-xs leading-relaxed opacity-95">{aiResult.feedback}</p>
+                      {aiResult.status !== "ACCEPTED" && aiResult.suggestion && (
+                        <div className="pt-2 border-t border-white/10 text-xs">
+                          <strong>Saran Perbaikan:</strong> {aiResult.suggestion}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setVoterView("VOTE_SELECT")}
+                      className="w-full sm:w-auto px-5 py-3 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                      Ubah Pilihan Kandidat
+                    </button>
+
+                    <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-3">
+                      <button
+                        type="button"
+                        disabled={aiValidating || !reasonText.trim()}
+                        onClick={handleValidateReason}
+                        className="px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-500 hover:from-indigo-500 hover:to-blue-400 disabled:opacity-40 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg transition cursor-pointer"
+                      >
+                        {aiValidating ? (
+                          <>
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                            <span>AI Sedang Memeriksa...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-4 h-4 text-amber-300" />
+                            <span>Periksa Alasan dengan AI</span>
+                          </>
+                        )}
+                      </button>
+
+                      {aiResult?.status === "ACCEPTED" && (
+                        <button
+                          type="button"
+                          onClick={() => setVoterView("VOTE_CONFIRM")}
+                          className="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg transition cursor-pointer"
+                        >
+                          <span>Lanjut ke Konfirmasi</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {voterView === "VOTE_CONFIRM" &&
+              !currentUser.hasVoted &&
+              selectedCandidate &&
+              aiResult?.status === "ACCEPTED" && (
+                <div className="max-w-2xl mx-auto">
+                  <div className="bg-[#0B1736] border border-amber-400/40 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl">
+                    <div className="text-center space-y-2">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 text-xs font-bold">
+                        <Shield className="w-3.5 h-3.5" />
+                        <span>Tahap 4 dari 4 &bull; Konfirmasi Akhir</span>
+                      </div>
+                      <h1 className="text-2xl font-extrabold text-white">
+                        Konfirmasi Pilihan Pratama
+                      </h1>
+                      <p className="text-xs text-slate-300">
+                        Periksa kembali pilihan dan alasanmu sebelum suara dikirim secara
+                        permanen.
+                      </p>
+                    </div>
+
+                    <div className="p-5 rounded-2xl bg-[#060D1F] border border-slate-800 flex items-center gap-4">
+                      <CandidateAvatar
+                        candidate={selectedCandidate}
+                        className="w-16 h-16 shrink-0"
+                      />
+                      <div>
+                        <div className="text-xs font-bold text-amber-400">
+                          Nomor Urut 0{selectedCandidate.ballotNumber}
+                        </div>
+                        <div className="text-lg font-extrabold text-white">
+                          {selectedCandidate.fullName}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          Kelas {selectedCandidate.kelas} &bull; Regu {selectedCandidate.regu}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-[#060D1F] border border-emerald-500/30 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-emerald-400 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4" />
+                          Alasan Terverifikasi AI
+                        </span>
+                        <span className="text-[11px] text-slate-500">ACCEPTED</span>
+                      </div>
+                      <p className="text-xs text-slate-200 italic leading-relaxed">
+                        "{reasonText}"
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200 flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Perhatian:</strong> Setelah tombol{" "}
+                        <em>Konfirmasi dan Kirim Suara</em> ditekan, pilihan kamu bersifat
+                        permanen, tidak dapat diubah, dan identitasmu akan dipisahkan dari surat
+                        suara demi kerahasiaan.
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                      <button
+                        type="button"
+                        disabled={submittingVote}
+                        onClick={() => setVoterView("VOTE_REASON")}
+                        className="flex-1 py-3.5 px-5 rounded-2xl border border-slate-700 text-slate-200 hover:bg-slate-800 text-xs font-bold transition"
+                      >
+                        Kembali dan Perbaiki
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submittingVote}
+                        onClick={handleConfirmAndCastVote}
+                        className="flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-xs font-extrabold shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 transition cursor-pointer"
+                      >
+                        {submittingVote ? (
+                          <>
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                            <span>Mengirim Suara...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>Konfirmasi dan Kirim Suara</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+            {voterView === "VOTE_SUCCESS" && (
+              <div className="max-w-xl mx-auto">
+                <div className="bg-[#0B1736] border border-emerald-500/40 rounded-3xl p-8 text-center shadow-2xl space-y-6">
+                  <div className="w-20 h-20 rounded-full bg-emerald-500/15 border-2 border-emerald-400 text-emerald-400 flex items-center justify-center mx-auto shadow-[0_0_30px_rgba(16,185,129,0.25)]">
+                    <CheckCircle2 className="w-11 h-11" />
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="inline-block px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-extrabold">
+                      STATUS: BERHASIL MEMILIH
+                    </span>
+                    <h1 className="text-3xl font-extrabold text-white">Terima Kasih!</h1>
+                    <p className="text-sm text-slate-300 leading-relaxed">
+                      Kamu telah menggunakan hak suaramu dalam{" "}
+                      <strong>Pemilihan Pratama Prasa Diga Sakti</strong>.
+                      <br />
+                      <span className="text-sky-400 font-semibold">
+                        "Setiap suara memiliki arti bagi masa depan organisasi kita."
+                      </span>
+                    </p>
+                  </div>
+
+                  <div className="p-5 rounded-2xl bg-[#060D1F] border border-slate-800 space-y-3 text-xs text-left">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">Nomor Referensi Transaksi</span>
+                      <code className="font-mono font-extrabold text-amber-400 text-sm">
+                        {voteReceipt?.referenceCode || currentUser.receiptCode || "PDS-VERIFIED"}
+                      </code>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">Waktu Penyelesaian</span>
+                      <span className="text-white font-semibold">
+                        {new Date(
+                          voteReceipt?.castAt || currentUser.votedAt || Date.now()
+                        ).toLocaleString("id-ID")}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">Kerahasiaan Pilihan</span>
+                      <span className="text-emerald-400 font-bold">Anonim & Terenkripsi</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                    <button
+                      onClick={() => setVoterView("RESULTS")}
+                      className="flex-1 py-3.5 px-5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
+                    >
+                      <BarChart3 className="w-4 h-4" />
+                      <span>Pantau Suara Live</span>
+                    </button>
+                    <button
+                      onClick={() => setVoterView("DASHBOARD")}
+                      className="flex-1 py-3.5 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition"
+                    >
+                      Kembali ke Dashboard
+                    </button>
+                    <button
+                      onClick={onLogout}
+                      className="flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs font-bold transition"
+                    >
+                      Selesai & Keluar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {voterView === "RESULTS" && (
+              <OfficialResultsView
+                electionSettings={electionSettings}
+                candidates={candidates}
+                votes={votes}
+                users={users}
+                isAdmin={false}
+              />
+            )}
+          </main>
+
+          {detailModalCandidate && (
+            <CandidateDetailModal
+              candidate={detailModalCandidate}
+              index={candidates.findIndex((c) => c.id === detailModalCandidate.id)}
+              total={candidates.length}
+              onClose={() => setDetailModalCandidate(null)}
+              onPrev={() => {
+                const idx = candidates.findIndex((c) => c.id === detailModalCandidate.id);
+                const prevIdx = (idx - 1 + candidates.length) % candidates.length;
+                const prevCand = candidates[prevIdx];
+                setDetailModalCandidate(prevCand);
+                handleMarkCandidateViewed(prevCand.id);
+              }}
+              onNext={() => {
+                const idx = candidates.findIndex((c) => c.id === detailModalCandidate.id);
+                const nextIdx = (idx + 1) % candidates.length;
+                const nextCand = candidates[nextIdx];
+                setDetailModalCandidate(nextCand);
+                handleMarkCandidateViewed(nextCand.id);
+              }}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 10. CANDIDATE DETAIL MODAL
+    // ========================================================================
+    function CandidateDetailModal({ candidate, index, total, onClose, onPrev, onNext }) {
+      return (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[#0B1736] border border-slate-700/80 rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 bg-[#060D1F] border-b border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-extrabold">
+                  Kandidat #0{candidate.ballotNumber}
+                </span>
+                <span className="text-xs text-slate-400">
+                  Profil {index + 1} dari {total}
+                </span>
+              </div>
+              <button
+                onClick={onClose}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 sm:p-8 overflow-y-auto space-y-6">
+              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-6 border-b border-slate-800">
+                <CandidateAvatar candidate={candidate} className="w-28 h-28 shrink-0" />
+                <div className="text-center sm:text-left space-y-1.5">
+                  <h2 className="text-2xl font-extrabold text-white">{candidate.fullName}</h2>
+                  <div className="flex flex-wrap justify-center sm:justify-start gap-2 text-xs">
+                    <span className="px-3 py-1 rounded-full bg-blue-600/20 border border-blue-500/30 text-sky-300 font-semibold">
+                      Kelas: {candidate.kelas}
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold">
+                      Regu: {candidate.regu}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 pt-1">
+                    Calon Pratama Gugus Depan Prasa Diga Sakti &bull; SMP Negeri 1 Wates
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-2xl bg-[#060D1F] border border-blue-500/25 space-y-2">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                    <Star className="w-4 h-4" />
+                    <span>Visi</span>
+                  </div>
+                  <p className="text-sm text-slate-200 leading-relaxed">"{candidate.vision}"</p>
+                </div>
+                <div className="p-4 rounded-2xl bg-[#060D1F] border border-slate-800 space-y-2">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                    <Flag className="w-4 h-4" />
+                    <span>Misi</span>
+                  </div>
+                  <p className="text-xs text-slate-300 whitespace-pre-line leading-relaxed">
+                    {candidate.mission}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-2xl bg-[#060D1F] border border-slate-800 space-y-1.5">
+                  <div className="text-xs font-bold text-sky-400">Pengalaman Organisasi</div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    {candidate.orgExperience}
+                  </p>
+                </div>
+                <div className="p-4 rounded-2xl bg-[#060D1F] border border-slate-800 space-y-1.5">
+                  <div className="text-xs font-bold text-amber-400">Pengalaman Kepramukaan</div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    {candidate.scoutExperience}
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#060D1F] border border-emerald-500/25 space-y-1.5">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+                  Program Kerja Unggulan
+                </div>
+                <p className="text-xs text-slate-200 whitespace-pre-line leading-relaxed">
+                  {candidate.flagshipPrograms}
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#060D1F] border border-slate-800 space-y-1.5">
+                <div className="text-xs font-bold text-slate-300">Alasan Mencalonkan Diri</div>
+                <p className="text-xs text-slate-400 italic leading-relaxed">
+                  "{candidate.motivation}"
+                </p>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-[#060D1F] border-t border-slate-800 flex items-center justify-between gap-3">
+              <button
+                onClick={onPrev}
+                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white flex items-center gap-1.5 transition"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Sebelumnya</span>
+              </button>
+              <button
+                onClick={onClose}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white transition"
+              >
+                Selesai Membaca Profil
+              </button>
+              <button
+                onClick={onNext}
+                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white flex items-center gap-1.5 transition"
+              >
+                <span>Berikutnya</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 11. RESULTS VIEW
+    // ========================================================================
+    function OfficialResultsView({ electionSettings, candidates, votes, users, isAdmin }) {
+      const isClosed = electionSettings.status === "CLOSED";
+      const voters = useMemo(() => users.filter((u) => u.role === "VOTER"), [users]);
+      const totalVoters = voters.length;
+      const votedCount = voters.filter((u) => u.hasVoted).length;
+      const notVotedCount = Math.max(0, totalVoters - votedCount);
+      const totalValidVotes = votes.length;
+      const participationRate =
+        totalVoters > 0 ? ((votedCount / totalVoters) * 100).toFixed(1) : "0.0";
+
+      const tally = useMemo(() => {
+        const counts = {};
+        candidates.forEach((c) => {
+          counts[c.id] = 0;
+        });
+        votes.forEach((v) => {
+          if (counts[v.candidateId] !== undefined) {
+            counts[v.candidateId] += 1;
+          }
+        });
+
+        return candidates
+          .map((c) => {
+            const count = counts[c.id] || 0;
+            const pct = totalValidVotes > 0 ? (count / totalValidVotes) * 100 : 0;
+            return { ...c, voteCount: count, percentage: pct };
+          })
+          .sort((a, b) => b.voteCount - a.voteCount);
+      }, [candidates, votes, totalValidVotes]);
+
+      const winner = tally.length > 0 && tally[0].voteCount > 0 ? tally[0] : null;
+      const pieColors = ["#38BDF8", "#D4AF37", "#10B981", "#A855F7", "#F43F5E"];
+      const conicStops = useMemo(() => {
+        if (totalValidVotes === 0) return "#1E293B 0% 100%";
+        let acc = 0;
+        return tally
+          .map((item, idx) => {
+            const start = acc;
+            const end = acc + item.percentage;
+            acc = end;
+            return `${pieColors[idx % pieColors.length]} ${start.toFixed(2)}% ${end.toFixed(2)}%`;
+          })
+          .join(", ");
+      }, [tally, totalValidVotes]);
+
+      const handleExportCSV = () => {
+        const rows = [
+          ["Peringkat", "Nomor Urut", "Nama Kandidat", "Kelas", "Regu", "Jumlah Suara", "Persentase (%)"],
+          ...tally.map((t, i) => [
+            i + 1,
+            `0${t.ballotNumber}`,
+            `"${t.fullName}"`,
+            t.kelas,
+            t.regu,
+            t.voteCount,
+            t.percentage.toFixed(2),
+          ]),
+        ];
+        const csvContent = "data:text/csv;charset=utf-8," + rows.map((e) => e.join(",")).join("\n");
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `Hasil_EVoting_Pratama_${new Date().toISOString().slice(0, 10)}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      };
+
+      return (
+        <div className="space-y-6">
+          <div className="rounded-3xl bg-gradient-to-br from-[#0F265C] via-[#0B1736] to-[#060D1F] border border-amber-400/40 p-6 sm:p-8 shadow-2xl">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {isClosed ? (
+                    <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold">
+                      HASIL RESMI FINAL (Pemungutan Suara Ditutup)
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-extrabold">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                      LIVE / SEMENTARA (Pemungutan Suara Masih Berlangsung)
+                    </span>
+                  )}
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
+                  Perolehan Suara Pemilihan Pratama
+                </h1>
+                <p className="text-xs text-slate-300">
+                  {electionSettings.organization} &bull; {electionSettings.school}
+                </p>
+              </div>
+
+              {isAdmin && (
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    onClick={handleExportCSV}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Unduh Excel / CSV</span>
+                  </button>
+                  <button
+                    onClick={() => window.print()}
+                    className="px-4 py-2.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-sky-300 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>Cetak / Simpan PDF</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+              <div className="p-4 rounded-2xl bg-[#060D1F]/80 border border-slate-800">
+                <div className="text-xs text-slate-400">Total Suara Sah</div>
+                <div className="text-2xl font-black text-sky-400 mt-1">{totalValidVotes}</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#060D1F]/80 border border-slate-800">
+                <div className="text-xs text-slate-400">Sudah Berpartisipasi</div>
+                <div className="text-2xl font-black text-emerald-400 mt-1">
+                  {votedCount}{" "}
+                  <span className="text-xs font-normal text-slate-400">/ {totalVoters}</span>
+                </div>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#060D1F]/80 border border-slate-800">
+                <div className="text-xs text-slate-400">Belum Memilih</div>
+                <div className="text-2xl font-black text-amber-400 mt-1">{notVotedCount}</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#060D1F]/80 border border-slate-800">
+                <div className="text-xs text-slate-400">Tingkat Partisipasi</div>
+                <div className="text-2xl font-black text-white mt-1">{participationRate}%</div>
+              </div>
+            </div>
+          </div>
+
+          {isClosed && winner && (
+            <div className="rounded-3xl bg-gradient-to-r from-amber-500/20 via-[#0E2252] to-amber-500/20 border-2 border-amber-400 p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 shadow-[0_0_45px_rgba(212,175,55,0.25)]">
+              <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-5">
+                <div className="p-4 rounded-2xl bg-amber-400 text-slate-950 shadow-xl">
+                  <Trophy className="w-10 h-10" />
+                </div>
+                <div>
+                  <div className="text-xs font-extrabold uppercase tracking-widest text-amber-300">
+                    Pengumuman Pratama Terpilih
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-black text-white mt-1">
+                    {winner.fullName}
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-1">
+                    Nomor Urut 0{winner.ballotNumber} &bull; Kelas {winner.kelas} &bull; Regu{" "}
+                    {winner.regu}
+                  </p>
+                </div>
+              </div>
+              <div className="text-center sm:text-right">
+                <div className="text-3xl font-black text-amber-400">{winner.voteCount} Suara</div>
+                <div className="text-xs font-bold text-emerald-300">
+                  ({winner.percentage.toFixed(1)}% dari total suara sah)
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="grid lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7 bg-[#0B1736] border border-slate-800 rounded-3xl p-6 space-y-5">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <BarChart3 className="w-5 h-5 text-sky-400" />
+                <span>Peringkat & Grafik Batang Perolehan Suara</span>
+              </h3>
+
+              <div className="space-y-4">
+                {tally.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="p-4 rounded-2xl bg-[#060D1F] border border-slate-800 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black ${
+                            idx === 0 && item.voteCount > 0
+                              ? "bg-amber-400 text-slate-950"
+                              : "bg-slate-800 text-slate-300"
+                          }`}
+                        >
+                          #{idx + 1}
+                        </span>
+                        <div>
+                          <div className="text-sm font-bold text-white">
+                            {item.fullName}{" "}
+                            <span className="text-xs text-amber-400">
+                              (No. 0{item.ballotNumber})
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Kelas {item.kelas} &bull; Regu {item.regu}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-base font-black text-white">
+                          {item.voteCount}{" "}
+                          <span className="text-xs font-normal text-slate-400">suara</span>
+                        </div>
+                        <div className="text-xs font-bold text-sky-400">
+                          {item.percentage.toFixed(1)}%
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${item.percentage}%`,
+                          backgroundColor: pieColors[idx % pieColors.length],
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 bg-[#0B1736] border border-slate-800 rounded-3xl p-6 flex flex-col justify-between">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <PieChartIcon className="w-5 h-5 text-amber-400" />
+                <span>Diagram Lingkaran Proporsi Suara</span>
+              </h3>
+
+              <div className="my-6 flex items-center justify-center">
+                <div
+                  className="w-52 h-52 rounded-full relative flex items-center justify-center shadow-2xl border-4 border-slate-800"
+                  style={{ background: `conic-gradient(${conicStops})` }}
+                >
+                  <div className="w-28 h-28 rounded-full bg-[#0B1736] flex flex-col items-center justify-center text-center border border-slate-800">
+                    <span className="text-2xl font-black text-white">{totalValidVotes}</span>
+                    <span className="text-[10px] uppercase tracking-wider text-slate-400">
+                      Suara Sah
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {tally.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-[#060D1F]"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ backgroundColor: pieColors[idx % pieColors.length] }}
+                      />
+                      <span className="text-slate-200 font-semibold">
+                        0{item.ballotNumber}. {item.fullName}
+                      </span>
+                    </div>
+                    <span className="font-bold text-slate-300">{item.percentage.toFixed(1)}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 12. ADMINISTRATOR DASHBOARD
+    // ========================================================================
+    function AdminDashboard({
+      currentUser,
+      users,
+      candidates,
+      votes,
+      electionSettings,
+      auditLogs,
+      onLogout,
+      onOpenPasswordModal,
+      recordAuditLog,
+      showNotification,
+    }) {
+      const [activeTab, setActiveTab] = useState("OVERVIEW");
+
+      const menuItems = [
+        { id: "OVERVIEW", label: "Overview", icon: BarChart3 },
+        { id: "CANDIDATES", label: "Manajemen Kandidat", icon: Award },
+        { id: "VOTERS", label: "Manajemen Pemilih", icon: Users },
+        { id: "ELECTION", label: "Manajemen Pemungutan Suara", icon: Sliders },
+        { id: "RESULTS", label: "Hasil Pemilihan", icon: Trophy },
+        { id: "REPORTS", label: "Laporan", icon: FileText },
+        { id: "SETTINGS", label: "Pengaturan", icon: Settings },
+        { id: "AUDIT", label: "Audit Log", icon: History },
+      ];
+
+      const voters = useMemo(() => users.filter((u) => u.role === "VOTER"), [users]);
+      const votedCount = voters.filter((u) => u.hasVoted).length;
+      const notVotedCount = Math.max(0, voters.length - votedCount);
+      const participationPct =
+        voters.length > 0 ? ((votedCount / voters.length) * 100).toFixed(1) : "0.0";
+
+      return (
+        <div className="min-h-screen flex flex-col lg:flex-row bg-[#060D1F]">
+          <aside className="lg:w-72 bg-[#09132E] border-b lg:border-b-0 lg:border-r border-slate-800/90 flex flex-col justify-between shrink-0">
+            <div>
+              <div className="p-5 border-b border-slate-800 flex items-center gap-3">
+                <PrasaDigaEmblem size={42} />
+                <div>
+                  <div className="text-sm font-extrabold text-white">Admin Control</div>
+                  <div className="text-[11px] text-amber-400">Prasa Diga Sakti</div>
+                </div>
+              </div>
+
+              <nav className="p-3 flex lg:flex-col gap-1.5 overflow-x-auto">
+                {menuItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => setActiveTab(item.id)}
+                      className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                        active
+                          ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-lg shadow-blue-600/25"
+                          : "text-slate-400 hover:text-white hover:bg-white/5"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="p-4 border-t border-slate-800 space-y-2">
+              <div className="text-xs text-slate-400 px-2">
+                Login sebagai: <strong className="text-white">{currentUser.username}</strong>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={onOpenPasswordModal}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>Password</span>
+                </button>
+                <button
+                  onClick={onLogout}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-xs font-semibold text-red-300 flex items-center justify-center gap-1.5"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Keluar</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <main className="flex-1 p-5 sm:p-8 overflow-y-auto">
+            {activeTab === "OVERVIEW" && (
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h1 className="text-2xl font-extrabold text-white">
+                      Overview Pemilihan Pratama
+                    </h1>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Pemantauan partisipasi anggota & perolehan suara secara real-time
+                    </p>
+                  </div>
+                  <div className="px-4 py-2 rounded-2xl bg-[#0B1736] border border-slate-800 text-xs">
+                    Status Pemungutan Suara:{" "}
+                    <strong
+                      className={
+                        electionSettings.status === "OPEN"
+                          ? "text-emerald-400"
+                          : electionSettings.status === "CLOSED"
+                          ? "text-red-400"
+                          : "text-amber-400"
+                      }
+                    >
+                      {electionSettings.status}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 xl:grid-cols-5 gap-4">
+                  <div className="p-5 rounded-3xl bg-[#0B1736] border border-slate-800">
+                    <div className="text-xs text-slate-400">Total Anggota Terdaftar</div>
+                    <div className="text-3xl font-black text-white mt-2">{voters.length}</div>
+                  </div>
+                  <div className="p-5 rounded-3xl bg-[#0B1736] border border-slate-800">
+                    <div className="text-xs text-slate-400">Total Kandidat</div>
+                    <div className="text-3xl font-black text-amber-400 mt-2">
+                      {candidates.length}
+                    </div>
+                  </div>
+                  <div className="p-5 rounded-3xl bg-[#0B1736] border border-slate-800">
+                    <div className="text-xs text-slate-400">Sudah Memilih</div>
+                    <div className="text-3xl font-black text-emerald-400 mt-2">{votedCount}</div>
+                  </div>
+                  <div className="p-5 rounded-3xl bg-[#0B1736] border border-slate-800">
+                    <div className="text-xs text-slate-400">Belum Memilih</div>
+                    <div className="text-3xl font-black text-sky-400 mt-2">{notVotedCount}</div>
+                  </div>
+                  <div className="p-5 rounded-3xl bg-[#0B1736] border border-slate-800">
+                    <div className="text-xs text-slate-400">Persentase Partisipasi</div>
+                    <div className="text-3xl font-black text-white mt-2">{participationPct}%</div>
+                  </div>
+                </div>
+
+                <div className="grid lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-5 bg-[#0B1736] border border-slate-800 rounded-3xl p-6 space-y-4">
+                    <h2 className="text-base font-bold text-white flex items-center gap-2">
+                      <Calendar className="w-5 h-5 text-amber-400" />
+                      <span>Jadwal & Kerahasiaan</span>
+                    </h2>
+                    <div className="space-y-2.5 text-xs">
+                      <div className="p-3.5 rounded-2xl bg-[#060D1F] flex justify-between">
+                        <span className="text-slate-400">Pembukaan</span>
+                        <span className="font-bold text-white">
+                          {electionSettings.startDate?.replace("T", " ")}
+                        </span>
+                      </div>
+                      <div className="p-3.5 rounded-2xl bg-[#060D1F] flex justify-between">
+                        <span className="text-slate-400">Penutupan</span>
+                        <span className="font-bold text-white">
+                          {electionSettings.endDate?.replace("T", " ")}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/30 text-xs text-sky-200">
+                      Sistem memisahkan data pemilih dan surat suara secara kriptografis.
+                      Administrator dapat memantau jumlah suara masuk secara langsung tanpa
+                      mengetahui pilihan individu siswa.
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-7 bg-[#0B1736] border border-slate-800 rounded-3xl p-6 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-base font-bold text-white flex items-center gap-2">
+                        <BarChart3 className="w-5 h-5 text-sky-400" />
+                        <span>Perolehan Suara Kandidat (Live)</span>
+                      </h2>
+                      <button
+                        onClick={() => setActiveTab("RESULTS")}
+                        className="text-xs font-bold text-amber-400 hover:underline"
+                      >
+                        Buka Detail Hasil &rarr;
+                      </button>
+                    </div>
+                    <div className="space-y-3">
+                      {candidates.map((c) => {
+                        const count = votes.filter((v) => v.candidateId === c.id).length;
+                        const pct = votes.length > 0 ? (count / votes.length) * 100 : 0;
+                        return (
+                          <div
+                            key={c.id}
+                            className="p-3.5 rounded-2xl bg-[#060D1F] border border-slate-800 space-y-2"
+                          >
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-white">
+                                0{c.ballotNumber}. {c.fullName}
+                              </span>
+                              <span className="font-extrabold text-sky-400">
+                                {count} suara ({pct.toFixed(1)}%)
+                              </span>
+                            </div>
+                            <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                              <div
+                                className="h-full bg-gradient-to-r from-blue-500 to-amber-400"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "CANDIDATES" && (
+              <AdminCandidateManager
+                candidates={candidates}
+                electionSettings={electionSettings}
+                currentUser={currentUser}
+                recordAuditLog={recordAuditLog}
+                showNotification={showNotification}
+              />
+            )}
+
+            {activeTab === "VOTERS" && (
+              <AdminVoterManager
+                users={users}
+                electionSettings={electionSettings}
+                currentUser={currentUser}
+                recordAuditLog={recordAuditLog}
+                showNotification={showNotification}
+              />
+            )}
+
+            {activeTab === "ELECTION" && (
+              <AdminElectionControl
+                electionSettings={electionSettings}
+                currentUser={currentUser}
+                recordAuditLog={recordAuditLog}
+                showNotification={showNotification}
+              />
+            )}
+
+            {activeTab === "RESULTS" && (
+              <OfficialResultsView
+                electionSettings={electionSettings}
+                candidates={candidates}
+                votes={votes}
+                users={users}
+                isAdmin={true}
+              />
+            )}
+
+            {activeTab === "REPORTS" && (
+              <AdminReportsView
+                electionSettings={electionSettings}
+                candidates={candidates}
+                votes={votes}
+                users={users}
+              />
+            )}
+
+            {activeTab === "SETTINGS" && (
+              <AdminSystemSettings
+                electionSettings={electionSettings}
+                candidates={candidates}
+                auditLogs={auditLogs}
+                currentUser={currentUser}
+                recordAuditLog={recordAuditLog}
+                showNotification={showNotification}
+              />
+            )}
+
+            {activeTab === "AUDIT" && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-2xl font-extrabold text-white">
+                    Audit Log Aktivitas Administrator
+                  </h1>
+                  <p className="text-xs text-slate-400">
+                    Catatan kronologis seluruh tindakan administratif demi transparansi dan
+                    akuntabilitas.
+                  </p>
+                </div>
+                <div className="bg-[#0B1736] border border-slate-800 rounded-3xl overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#060D1F] text-slate-400 uppercase">
+                        <tr>
+                          <th className="py-3.5 px-5">Waktu</th>
+                          <th className="py-3.5 px-5">Aktor</th>
+                          <th className="py-3.5 px-5">Aksi</th>
+                          <th className="py-3.5 px-5">Keterangan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800">
+                        {auditLogs.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="py-8 text-center text-slate-500">
+                              Belum ada aktivitas tercatat.
+                            </td>
+                          </tr>
+                        ) : (
+                          auditLogs.map((log) => (
+                            <tr key={log.id} className="hover:bg-white/[0.02]">
+                              <td className="py-3.5 px-5 text-slate-400 whitespace-nowrap">
+                                {new Date(log.timestamp).toLocaleString("id-ID")}
+                              </td>
+                              <td className="py-3.5 px-5 font-bold text-amber-400">{log.actor}</td>
+                              <td className="py-3.5 px-5">
+                                <span className="px-2.5 py-1 rounded-lg bg-blue-500/15 text-sky-300 font-mono text-[11px]">
+                                  {log.action}
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-5 text-slate-300">{log.details}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 13. ADMIN SUB-MODULE: MANAJEMEN KANDIDAT
+    // ========================================================================
+    function AdminCandidateManager({
+      candidates,
+      electionSettings,
+      currentUser,
+      recordAuditLog,
+      showNotification,
+    }) {
+      const [editingCand, setEditingCand] = useState(null);
+      const [formData, setFormData] = useState({
+        ballotNumber: candidates.length + 1,
+        fullName: "",
+        kelas: "",
+        regu: "",
+        photoUrl: "",
+        orgExperience: "",
+        scoutExperience: "",
+        vision: "",
+        mission: "",
+        flagshipPrograms: "",
+        motivation: "",
+      });
+      const [showForm, setShowForm] = useState(false);
+
+      const openCreateForm = () => {
+        setEditingCand(null);
+        setFormData({
+          ballotNumber: candidates.length + 1,
+          fullName: "",
+          kelas: "",
+          regu: "",
+          photoUrl: "",
+          orgExperience: "",
+          scoutExperience: "",
+          vision: "",
+          mission: "",
+          flagshipPrograms: "",
+          motivation: "",
+        });
+        setShowForm(true);
+      };
+
+      const openEditForm = (cand) => {
+        setEditingCand(cand);
+        setFormData({
+          ballotNumber: cand.ballotNumber,
+          fullName: cand.fullName,
+          kelas: cand.kelas,
+          regu: cand.regu,
+          photoUrl: cand.photoUrl || "",
+          orgExperience: cand.orgExperience,
+          scoutExperience: cand.scoutExperience,
+          vision: cand.vision,
+          mission: cand.mission,
+          flagshipPrograms: cand.flagshipPrograms,
+          motivation: cand.motivation,
+        });
+        setShowForm(true);
+      };
+
+      const handlePhotoUpload = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 600 * 1024) {
+          showNotification(
+            "error",
+            "Ukuran foto maksimal 600KB agar penyimpanan database optimal."
+          );
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          setFormData((prev) => ({ ...prev, photoUrl: reader.result }));
+        };
+        reader.readAsDataURL(file);
+      };
+
+      const handleSaveCandidate = async (e) => {
+        e.preventDefault();
+        try {
+          const candId = editingCand
+            ? editingCand.id
+            : `cand_${Date.now()}_${generateRandomHex(3)}`;
+          const payload = {
+            id: candId,
+            ballotNumber: Number(formData.ballotNumber),
+            fullName: sanitizeText(formData.fullName),
+            kelas: sanitizeText(formData.kelas),
+            regu: sanitizeText(formData.regu),
+            photoUrl: formData.photoUrl,
+            avatarBg: editingCand?.avatarBg || "from-blue-600 to-slate-900",
+            orgExperience: sanitizeText(formData.orgExperience),
+            scoutExperience: sanitizeText(formData.scoutExperience),
+            vision: sanitizeText(formData.vision),
+            mission: sanitizeText(formData.mission),
+            flagshipPrograms: sanitizeText(formData.flagshipPrograms),
+            motivation: sanitizeText(formData.motivation),
+          };
+
+          await dbSetDoc("candidates", candId, payload);
+          await recordAuditLog(
+            currentUser.username,
+            editingCand ? "UPDATE_CANDIDATE" : "CREATE_CANDIDATE",
+            `${editingCand ? "Memperbarui" : "Menambah"} kandidat No. ${payload.ballotNumber}: ${
+              payload.fullName
+            }`
+          );
+          showNotification("success", "Data kandidat berhasil disimpan.");
+          setShowForm(false);
+        } catch (err) {
+          showNotification("error", "Gagal menyimpan kandidat: " + err.message);
+        }
+      };
+
+      const handleDeleteCandidate = async (cand) => {
+        if (electionSettings.status !== "DRAFT") {
+          showNotification(
+            "error",
+            "Kandidat hanya dapat dihapus sebelum pemilihan dimulai (Status DRAFT)."
+          );
+          return;
+        }
+        try {
+          await dbDeleteDoc("candidates", cand.id);
+          await recordAuditLog(
+            currentUser.username,
+            "DELETE_CANDIDATE",
+            `Menghapus kandidat ${cand.fullName}`
+          );
+          showNotification("success", "Kandidat berhasil dihapus.");
+        } catch (err) {
+          showNotification("error", err.message);
+        }
+      };
+
+      return (
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-extrabold text-white">Manajemen Kandidat Pratama</h1>
+              <p className="text-xs text-slate-400">
+                Kelola nomor urut, foto, visi, misi, pengalaman, dan program kerja kandidat.
+              </p>
+            </div>
+            <button
+              onClick={openCreateForm}
+              className="px-5 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg self-start cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Kandidat</span>
+            </button>
+          </div>
+
+          {showForm && (
+            <form
+              onSubmit={handleSaveCandidate}
+              className="bg-[#0B1736] border border-blue-500/40 rounded-3xl p-6 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h2 className="text-base font-bold text-white">
+                  {editingCand
+                    ? `Edit Kandidat #0${editingCand.ballotNumber}`
+                    : "Tambah Kandidat Baru"}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="grid sm:grid-cols-4 gap-4">
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Nomor Urut</label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={formData.ballotNumber}
+                    onChange={(e) => setFormData({ ...formData, ballotNumber: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs text-slate-300 mb-1">Nama Lengkap</label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.fullName}
+                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Kelas</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="VIII-A"
+                    value={formData.kelas}
+                    onChange={(e) => setFormData({ ...formData, kelas: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Regu</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Rajawali / Melati"
+                    value={formData.regu}
+                    onChange={(e) => setFormData({ ...formData, regu: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Unggah Foto Kandidat (Opsional, Max 600KB)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoUpload}
+                    className="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-blue-600/20 file:text-sky-300"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Pengalaman Organisasi
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    value={formData.orgExperience}
+                    onChange={(e) => setFormData({ ...formData, orgExperience: e.target.value })}
+                    className="w-full p-3 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Pengalaman Kepramukaan
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    value={formData.scoutExperience}
+                    onChange={(e) => setFormData({ ...formData, scoutExperience: e.target.value })}
+                    className="w-full p-3 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Visi</label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={formData.vision}
+                    onChange={(e) => setFormData({ ...formData, vision: e.target.value })}
+                    className="w-full p-3 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Misi</label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={formData.mission}
+                    onChange={(e) => setFormData({ ...formData, mission: e.target.value })}
+                    className="w-full p-3 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Program Kerja Unggulan
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={formData.flagshipPrograms}
+                    onChange={(e) => setFormData({ ...formData, flagshipPrograms: e.target.value })}
+                    className="w-full p-3 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Alasan Mencalonkan Diri
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={formData.motivation}
+                    onChange={(e) => setFormData({ ...formData, motivation: e.target.value })}
+                    className="w-full p-3 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-700 text-xs font-semibold text-slate-300"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white"
+                >
+                  Simpan Kandidat
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {candidates.map((cand) => (
+              <div
+                key={cand.id}
+                className="bg-[#0B1736] border border-slate-800 rounded-3xl p-5 flex flex-col justify-between space-y-4"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="px-3 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-extrabold">
+                      No. Urut 0{cand.ballotNumber}
+                    </span>
+                    <div className="flex gap-1.5">
+                      <button
+                        onClick={() => openEditForm(cand)}
+                        className="p-2 rounded-lg bg-slate-800 hover:bg-blue-600/30 text-sky-300"
+                        title="Edit Kandidat"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteCandidate(cand)}
+                        className="p-2 rounded-lg bg-slate-800 hover:bg-red-600/30 text-red-300"
+                        title="Hapus Kandidat (Hanya sebelum pemilihan dimulai)"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3.5">
+                    <CandidateAvatar candidate={cand} className="w-16 h-16 shrink-0" />
+                    <div>
+                      <h3 className="text-base font-bold text-white">{cand.fullName}</h3>
+                      <p className="text-xs text-slate-400">
+                        Kelas {cand.kelas} &bull; Regu {cand.regu}
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-300 line-clamp-3">
+                    <strong>Visi:</strong> {cand.vision}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 14. ADMIN SUB-MODULE: MANAJEMEN PEMILIH
+    // ========================================================================
+    function AdminVoterManager({
+      users,
+      electionSettings,
+      currentUser,
+      recordAuditLog,
+      showNotification,
+    }) {
+      const [search, setSearch] = useState("");
+      const [showAddForm, setShowAddForm] = useState(false);
+      const [newVoter, setNewVoter] = useState({
+        username: "",
+        fullName: "",
+        kelas: "",
+        regu: "",
+        password: "",
+      });
+      const [resetTarget, setResetTarget] = useState(null);
+      const [resetPassValue, setResetPassValue] = useState("");
+
+      const voters = useMemo(() => {
+        return users
+          .filter((u) => u.role === "VOTER")
+          .filter(
+            (u) =>
+              u.fullName.toLowerCase().includes(search.toLowerCase()) ||
+              u.username.toLowerCase().includes(search.toLowerCase()) ||
+              u.kelas.toLowerCase().includes(search.toLowerCase())
+          );
+      }, [users, search]);
+
+      const handleAddVoter = async (e) => {
+        e.preventDefault();
+        const cleanUsername = sanitizeText(newVoter.username).toLowerCase();
+        if (users.some((u) => u.username.toLowerCase() === cleanUsername)) {
+          showNotification("error", `Username "${cleanUsername}" sudah digunakan akun lain.`);
+          return;
+        }
+
+        try {
+          const salt = generateRandomHex(16);
+          const hash = await hashPasswordWithSalt(newVoter.password, salt);
+          const id = `user_${Date.now()}_${generateRandomHex(3)}`;
+
+          await dbSetDoc("users", id, {
+            id,
+            username: cleanUsername,
+            fullName: sanitizeText(newVoter.fullName),
+            role: "VOTER",
+            kelas: sanitizeText(newVoter.kelas),
+            regu: sanitizeText(newVoter.regu),
+            passwordSalt: salt,
+            passwordHash: hash,
+            isActive: true,
+            viewedCandidates: [],
+            hasVoted: false,
+            votedAt: null,
+            receiptCode: null,
+            createdAt: new Date().toISOString(),
+          });
+
+          await recordAuditLog(
+            currentUser.username,
+            "ADD_VOTER",
+            `Menambahkan akun pemilih: ${cleanUsername} (${newVoter.fullName})`
+          );
+          showNotification("success", "Akun pemilih berhasil ditambahkan.");
+          setNewVoter({ username: "", fullName: "", kelas: "", regu: "", password: "" });
+          setShowAddForm(false);
+        } catch (err) {
+          showNotification("error", err.message);
+        }
+      };
+
+      const handleCsvImport = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        const lines = text
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+
+        let imported = 0;
+        for (let i = 0; i < lines.length; i++) {
+          const parts = lines[i].split(",").map((p) => p.trim());
+          if (parts.length < 5) continue;
+          if (i === 0 && parts[0].toLowerCase() === "username") continue;
+
+          const [uname, fname, kls, rgu, pwd] = parts;
+          const cleanU = sanitizeText(uname).toLowerCase();
+          if (!cleanU || users.some((u) => u.username.toLowerCase() === cleanU)) continue;
+
+          const salt = generateRandomHex(16);
+          const hash = await hashPasswordWithSalt(pwd, salt);
+          const id = `user_${Date.now()}_${generateRandomHex(4)}`;
+
+          await dbSetDoc("users", id, {
+            id,
+            username: cleanU,
+            fullName: sanitizeText(fname),
+            role: "VOTER",
+            kelas: sanitizeText(kls),
+            regu: sanitizeText(rgu),
+            passwordSalt: salt,
+            passwordHash: hash,
+            isActive: true,
+            viewedCandidates: [],
+            hasVoted: false,
+            votedAt: null,
+            receiptCode: null,
+            createdAt: new Date().toISOString(),
+          });
+          imported++;
+        }
+
+        await recordAuditLog(
+          currentUser.username,
+          "IMPORT_VOTERS_CSV",
+          `Mengimpor ${imported} akun pemilih melalui CSV.`
+        );
+        showNotification("success", `Berhasil mengimpor ${imported} akun pemilih baru.`);
+        e.target.value = "";
+      };
+
+      const handleResetPassword = async (e) => {
+        e.preventDefault();
+        if (!resetTarget || resetPassValue.length < 6) {
+          showNotification("error", "Password baru minimal 6 karakter.");
+          return;
+        }
+        try {
+          const salt = generateRandomHex(16);
+          const hash = await hashPasswordWithSalt(resetPassValue, salt);
+          await dbUpdateDoc("users", resetTarget.id, {
+            passwordSalt: salt,
+            passwordHash: hash,
+          });
+          await recordAuditLog(
+            currentUser.username,
+            "RESET_VOTER_PASSWORD",
+            `Mengatur ulang password pemilih: ${resetTarget.username}`
+          );
+          showNotification(
+            "success",
+            `Password untuk ${resetTarget.username} berhasil diatur ulang.`
+          );
+          setResetTarget(null);
+          setResetPassValue("");
+        } catch (err) {
+          showNotification("error", err.message);
+        }
+      };
+
+      const handleDeleteVoter = async (voter) => {
+        if (voter.hasVoted) {
+          showNotification(
+            "error",
+            `Akun "${voter.username}" tidak dapat dihapus karena sudah memberikan suara sah.`
+          );
+          return;
+        }
+        try {
+          await dbDeleteDoc("users", voter.id);
+          await recordAuditLog(
+            currentUser.username,
+            "DELETE_VOTER",
+            `Menghapus akun pemilih: ${voter.username} (${voter.fullName})`
+          );
+          showNotification("success", `Akun pemilih "${voter.fullName}" berhasil dihapus.`);
+        } catch (err) {
+          showNotification("error", "Gagal menghapus akun: " + err.message);
+        }
+      };
+
+      return (
+        <div className="space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-extrabold text-white">Manajemen Akun Pemilih</h1>
+              <p className="text-xs text-slate-400">
+                Kelola akun siswa Pramuka. Sistem menjamin admin tidak dapat melihat pilihan
+                kandidat siswa.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5">
+              <label className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-300 flex items-center gap-2 cursor-pointer">
+                <Upload className="w-4 h-4" />
+                <span>Impor CSV (username,nama,kelas,regu,pass)</span>
+                <input
+                  type="file"
+                  accept=".csv,.txt"
+                  onChange={handleCsvImport}
+                  className="hidden"
+                />
+              </label>
+              <button
+                onClick={() => setShowAddForm((p) => !p)}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Pemilih</span>
+              </button>
+            </div>
+          </div>
+
+          {showAddForm && (
+            <form
+              onSubmit={handleAddVoter}
+              className="bg-[#0B1736] border border-blue-500/40 rounded-3xl p-5 grid sm:grid-cols-5 gap-3 items-end"
+            >
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Username Unik</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="pramuka04"
+                  value={newVoter.username}
+                  onChange={(e) => setNewVoter({ ...newVoter, username: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Nama Lengkap</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Nama Siswa"
+                  value={newVoter.fullName}
+                  onChange={(e) => setNewVoter({ ...newVoter, fullName: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Kelas & Regu</label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    required
+                    placeholder="VIII-B"
+                    value={newVoter.kelas}
+                    onChange={(e) => setNewVoter({ ...newVoter, kelas: e.target.value })}
+                    className="w-1/2 px-2.5 py-2 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Regu"
+                    value={newVoter.regu}
+                    onChange={(e) => setNewVoter({ ...newVoter, regu: e.target.value })}
+                    className="w-1/2 px-2.5 py-2 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Password Awal</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Minimal 6 karakter"
+                  value={newVoter.password}
+                  onChange={(e) => setNewVoter({ ...newVoter, password: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+                />
+              </div>
+              <button
+                type="submit"
+                className="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white"
+              >
+                Simpan Akun
+              </button>
+            </form>
+          )}
+
+          <div className="relative max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nama, username, atau kelas..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#0B1736] border border-slate-800 text-xs text-white outline-none focus:border-sky-400"
+            />
+          </div>
+
+          <div className="bg-[#0B1736] border border-slate-800 rounded-3xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#060D1F] text-slate-400 uppercase">
+                  <tr>
+                    <th className="py-3.5 px-5">Username</th>
+                    <th className="py-3.5 px-5">Nama Anggota</th>
+                    <th className="py-3.5 px-5">Kelas / Regu</th>
+                    <th className="py-3.5 px-5">Status Memilih</th>
+                    <th className="py-3.5 px-5 text-right">Aksi Keamanan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {voters.map((v) => (
+                    <tr key={v.id} className="hover:bg-white/[0.02]">
+                      <td className="py-3.5 px-5 font-mono font-bold text-sky-300">
+                        {v.username}
+                      </td>
+                      <td className="py-3.5 px-5 font-semibold text-white">{v.fullName}</td>
+                      <td className="py-3.5 px-5 text-slate-300">
+                        {v.kelas} &bull; {v.regu}
+                      </td>
+                      <td className="py-3.5 px-5">
+                        {v.hasVoted ? (
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 font-bold">
+                            Sudah Memilih
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full bg-slate-800 text-slate-400">
+                            Belum Memilih
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-5 text-right space-x-2">
+                        <button
+                          onClick={() => {
+                            setResetTarget(v);
+                            setResetPassValue("");
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-semibold"
+                        >
+                          Reset Password
+                        </button>
+                        <button
+                          onClick={() => handleDeleteVoter(v)}
+                          disabled={v.hasVoted}
+                          className={`px-2.5 py-1.5 rounded-lg font-semibold transition ${
+                            v.hasVoted
+                              ? "bg-slate-800/60 text-slate-600 cursor-not-allowed"
+                              : "bg-red-500/15 hover:bg-red-500/25 text-red-300 cursor-pointer"
+                          }`}
+                          title={
+                            v.hasVoted
+                              ? "Tidak dapat menghapus akun yang sudah memilih"
+                              : "Hapus akun pemilih"
+                          }
+                        >
+                          Hapus
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {resetTarget && (
+            <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+              <form
+                onSubmit={handleResetPassword}
+                className="bg-[#0B1736] border border-slate-700 rounded-3xl max-w-sm w-full p-6 space-y-4"
+              >
+                <h3 className="text-base font-bold text-white">
+                  Reset Password: {resetTarget.username}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Password baru akan langsung di-hash dengan salt acak baru.
+                </p>
+                <input
+                  type="text"
+                  required
+                  placeholder="Masukkan password baru..."
+                  value={resetPassValue}
+                  onChange={(e) => setResetPassValue(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setResetTarget(null)}
+                    className="px-4 py-2 rounded-xl border border-slate-700 text-xs text-slate-300"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold"
+                  >
+                    Terapkan Password Baru
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 15. ADMIN SUB-MODULE: MANAJEMEN PEMUNGUTAN SUARA
+    // ========================================================================
+    function AdminElectionControl({
+      electionSettings,
+      currentUser,
+      recordAuditLog,
+      showNotification,
+    }) {
+      const [form, setForm] = useState(electionSettings);
+      const [confirmCloseModal, setConfirmCloseModal] = useState(false);
+
+      useEffect(() => {
+        setForm(electionSettings);
+      }, [electionSettings]);
+
+      const handleSaveSchedule = async (e) => {
+        e.preventDefault();
+        try {
+          await dbUpdateDoc("election_settings", "main_settings", {
+            title: sanitizeText(form.title),
+            startDate: form.startDate,
+            endDate: form.endDate,
+            description: sanitizeText(form.description),
+            instructions: sanitizeText(form.instructions),
+          });
+          await recordAuditLog(
+            currentUser.username,
+            "UPDATE_ELECTION_SCHEDULE",
+            "Memperbarui jadwal dan informasi pemilihan."
+          );
+          showNotification("success", "Pengaturan jadwal pemilihan disimpan.");
+        } catch (err) {
+          showNotification("error", err.message);
+        }
+      };
+
+      const handleSetStatus = async (newStatus) => {
+        try {
+          await dbUpdateDoc("election_settings", "main_settings", {
+            status: newStatus,
+          });
+          await recordAuditLog(
+            currentUser.username,
+            `ELECTION_STATUS_${newStatus}`,
+            `Mengubah status pemungutan suara menjadi ${newStatus}.`
+          );
+          showNotification("success", `Status pemilihan diubah menjadi ${newStatus}.`);
+          setConfirmCloseModal(false);
+        } catch (err) {
+          showNotification("error", err.message);
+        }
+      };
+
+      return (
+        <div className="space-y-6 max-w-4xl">
+          <div>
+            <h1 className="text-2xl font-extrabold text-white">Manajemen Pemungutan Suara</h1>
+            <p className="text-xs text-slate-400">
+              Kontrol pembukaan, penutupan resmi, dan jadwal kegiatan pemilihan.
+            </p>
+          </div>
+
+          <div className="bg-[#0B1736] border border-slate-800 rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-xs text-slate-400">Status Sistem Saat Ini</div>
+              <div className="text-xl font-black text-white mt-1 flex items-center gap-2">
+                <span>{electionSettings.status}</span>
+                {electionSettings.status === "OPEN" && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold">
+                    Aktif Menerima Suara
+                  </span>
+                )}
+                {electionSettings.status === "CLOSED" && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-300 text-xs font-bold">
+                    Terkunci Permanen
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3">
+              {electionSettings.status !== "DRAFT" && (
+                <button
+                  onClick={() => handleSetStatus("DRAFT")}
+                  className="px-4 py-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-2 cursor-pointer"
+                >
+                  <Edit3 className="w-4 h-4" />
+                  <span>Ubah ke Mode Persiapan (DRAFT)</span>
+                </button>
+              )}
+              {electionSettings.status !== "OPEN" && (
+                <button
+                  onClick={() => handleSetStatus("OPEN")}
+                  className="px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
+                >
+                  <Play className="w-4 h-4" />
+                  <span>Buka Pemilihan Sekarang</span>
+                </button>
+              )}
+              {electionSettings.status === "OPEN" && (
+                <button
+                  onClick={() => setConfirmCloseModal(true)}
+                  className="px-5 py-3 rounded-2xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
+                >
+                  <Square className="w-4 h-4" />
+                  <span>Tutup Pemilihan Secara Resmi</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleSaveSchedule}
+            className="bg-[#0B1736] border border-slate-800 rounded-3xl p-6 space-y-4"
+          >
+            <h2 className="text-base font-bold text-white">Jadwal & Informasi Kegiatan</h2>
+
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">
+                Judul Kegiatan Pemilihan
+              </label>
+              <input
+                type="text"
+                value={form.title || ""}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white"
+              />
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Waktu Pembukaan</label>
+                <input
+                  type="datetime-local"
+                  value={form.startDate || ""}
+                  onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Waktu Penutupan</label>
+                <input
+                  type="datetime-local"
+                  value={form.endDate || ""}
+                  onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">Deskripsi Pemilihan</label>
+              <textarea
+                rows={2}
+                value={form.description || ""}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className="w-full p-3 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">
+                Petunjuk Penggunaan untuk Pemilih
+              </label>
+              <textarea
+                rows={4}
+                value={form.instructions || ""}
+                onChange={(e) => setForm({ ...form, instructions: e.target.value })}
+                className="w-full p-3 rounded-xl bg-[#060D1F] border border-slate-700 text-xs text-white"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold"
+            >
+              Simpan Pengaturan Pemilihan
+            </button>
+          </form>
+
+          {confirmCloseModal && (
+            <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+              <div className="bg-[#0B1736] border border-red-500/50 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+                <div className="flex items-center gap-3 text-red-400">
+                  <AlertTriangle className="w-7 h-7" />
+                  <h3 className="text-lg font-extrabold text-white">
+                    Konfirmasi Penutupan Pemilihan
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Apakah kamu yakin ingin <strong>menutup pemungutan suara</strong> sekarang?
+                  Setelah ditutup:
+                  <br />
+                  &bull; Seluruh aktivitas pemungutan suara akan dikunci.
+                  <br />
+                  &bull; Tidak ada suara tambahan yang dapat masuk.
+                  <br />
+                  &bull; Status hasil pemilihan akan ditetapkan sebagai{" "}
+                  <strong>HASIL RESMI FINAL</strong>.
+                </p>
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <button
+                    onClick={() => setConfirmCloseModal(false)}
+                    className="px-4 py-2.5 rounded-xl border border-slate-700 text-xs font-semibold text-slate-300"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    onClick={() => handleSetStatus("CLOSED")}
+                    className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-extrabold text-white"
+                  >
+                    Ya, Tutup Pemilihan Resmi
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 16. ADMIN SUB-MODULE: LAPORAN BERITA ACARA
+    // ========================================================================
+    function AdminReportsView({ electionSettings, candidates, votes, users }) {
+      const voters = users.filter((u) => u.role === "VOTER");
+      const votedCount = voters.filter((v) => v.hasVoted).length;
+
+      return (
+        <div className="space-y-6 max-w-4xl">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-extrabold text-white">
+                Laporan & Berita Acara Pemilihan
+              </h1>
+              <p className="text-xs text-slate-400">
+                Dokumen ringkasan penyelenggaraan E-Voting Pratama Prasa Diga Sakti.
+              </p>
+            </div>
+            <button
+              onClick={() => window.print()}
+              className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-2"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Cetak Berita Acara</span>
+            </button>
+          </div>
+
+          <div className="bg-[#0B1736] border border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6 text-xs text-slate-300 leading-relaxed">
+            <div className="border-b border-slate-800 pb-4 text-center space-y-1">
+              <div className="text-amber-400 font-extrabold uppercase tracking-widest">
+                Gugus Depan Prasa Diga Sakti &bull; SMP Negeri 1 Wates
+              </div>
+              <h2 className="text-lg font-extrabold text-white">
+                BERITA ACARA PEMUNGUTAN SUARA ELEKTRONIK
+              </h2>
+              <p className="text-slate-400">{electionSettings.title}</p>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="p-4 rounded-2xl bg-[#060D1F]">
+                <div className="text-slate-400">Jumlah Pemilih Terdaftar</div>
+                <div className="text-lg font-bold text-white mt-0.5">{voters.length} Anggota</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#060D1F]">
+                <div className="text-slate-400">Jumlah Suara Sah Masuk</div>
+                <div className="text-lg font-bold text-emerald-400 mt-0.5">
+                  {votes.length} Suara ({votedCount} Pemilih)
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="font-bold text-white mb-2">
+                Rekapitulasi Perolehan Suara Kandidat:
+              </h3>
+              <table className="w-full text-left border border-slate-800 rounded-xl overflow-hidden">
+                <thead className="bg-[#060D1F] text-slate-400">
+                  <tr>
+                    <th className="py-2.5 px-4">No. Urut</th>
+                    <th className="py-2.5 px-4">Nama Kandidat</th>
+                    <th className="py-2.5 px-4">Kelas / Regu</th>
+                    <th className="py-2.5 px-4 text-right">Perolehan Suara</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {candidates.map((c) => {
+                    const count = votes.filter((v) => v.candidateId === c.id).length;
+                    return (
+                      <tr key={c.id}>
+                        <td className="py-2.5 px-4 font-bold text-amber-400">0{c.ballotNumber}</td>
+                        <td className="py-2.5 px-4 font-semibold text-white">{c.fullName}</td>
+                        <td className="py-2.5 px-4">
+                          {c.kelas} / {c.regu}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-bold text-sky-400">
+                          {count} Suara
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 17. ADMIN SUB-MODULE: PENGATURAN & BACKUP DATABASE
+    // ========================================================================
+    function AdminSystemSettings({
+      electionSettings,
+      candidates,
+      auditLogs,
+      currentUser,
+      recordAuditLog,
+      showNotification,
+    }) {
+      const [tagline, setTagline] = useState(electionSettings.tagline || "");
+
+      const handleSaveBranding = async (e) => {
+        e.preventDefault();
+        try {
+          await dbUpdateDoc("election_settings", "main_settings", {
+            tagline: sanitizeText(tagline),
+          });
+          await recordAuditLog(
+            currentUser.username,
+            "UPDATE_BRANDING",
+            "Memperbarui tagline sistem."
+          );
+          showNotification("success", "Pengaturan identitas berhasil disimpan.");
+        } catch (err) {
+          showNotification("error", err.message);
+        }
+      };
+
+      const handleExportBackup = () => {
+        const backup = {
+          exportedAt: new Date().toISOString(),
+          electionSettings,
+          candidates,
+          auditLogs,
+        };
+        const blob = new Blob([JSON.stringify(backup, null, 2)], {
+          type: "application/json",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Backup_EVoting_Pratama_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+
+      return (
+        <div className="space-y-6 max-w-3xl">
+          <div>
+            <h1 className="text-2xl font-extrabold text-white">Pengaturan Sistem & Keamanan</h1>
+            <p className="text-xs text-slate-400">
+              Konfigurasi identitas portal dan pencadangan data sistem.
+            </p>
+          </div>
+
+          <div className="bg-[#0B1736] border border-slate-800 rounded-3xl p-6 space-y-5">
+            <form onSubmit={handleSaveBranding} className="space-y-4">
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Tagline Resmi</label>
+                <input
+                  type="text"
+                  value={tagline}
+                  onChange={(e) => setTagline(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#060D1F] border border-slate-700 text-sm text-white"
+                />
+              </div>
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white"
+              >
+                Simpan Perubahan
+              </button>
+            </form>
+
+            <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="text-sm font-bold text-white">Backup Database Sistem</div>
+                <div className="text-xs text-slate-400">
+                  Unduh arsip konfigurasi, kandidat, dan audit log dalam format JSON.
+                </div>
+              </div>
+              <button
+                onClick={handleExportBackup}
+                className="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-300 flex items-center gap-2 self-start"
+              >
+                <Database className="w-4 h-4" />
+                <span>Unduh Backup JSON</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================================================
+    // 18. MOUNT APPLICATION
+    // ========================================================================
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
